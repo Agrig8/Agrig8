@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { NavButton } from "@/components/ui/Navigation";
 import { VirtualizedList } from "@/components/ui/VirtualizedList";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 type TradeStatus = "all" | "active" | "pending" | "completed" | "disputed";
 
@@ -216,16 +217,16 @@ export default function TradesPage() {
       {!loading && !error && (
         <>
           {trades.length === 0 ? (
-            <div className="rounded-lg border border-border-default bg-surface-1 py-20 px-6 text-center shadow-elev-1">
-              {/* Icon */}
-              <div className="flex justify-center mb-6">
-                <div className="w-16 h-16 rounded-lg bg-surface-2 border border-border-default flex items-center justify-center">
+            <div className="rounded-lg border border-border-default bg-surface-1 shadow-elev-1">
+              <EmptyState
+                icon={
                   <svg
-                    className="w-8 h-8 text-text-muted"
+                    aria-hidden="true"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
                     strokeWidth="1.5"
+                    style={{ width: 32, height: 32 }}
                   >
                     <path
                       strokeLinecap="round"
@@ -233,89 +234,87 @@ export default function TradesPage() {
                       d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
                     />
                   </svg>
-                </div>
-              </div>
-
-              {/* Heading */}
-              <h3 className="text-xl font-semibold text-text-primary mb-3">
-                No trades yet
-              </h3>
-
-              {/* Description */}
-              <p className="text-text-secondary text-sm mb-8 max-w-sm mx-auto leading-relaxed">
-                Get started by creating your first trade to begin settling
-                agricultural transactions securely on the blockchain.
-              </p>
-
-              {/* CTA Button */}
-              <Link href="/trades/create">
-                <Button variant="primary" size="lg">Create Your First Trade</Button>
-              </Link>
+                }
+                title="No trades yet"
+                description="Get started by creating your first trade to begin settling agricultural transactions securely on the blockchain."
+                action={
+                  <Link href="/trades/create">
+                    <Button variant="primary" size="lg">Create Your First Trade</Button>
+                  </Link>
+                }
+                className="py-20"
+              />
             </div>
           ) : (
-            <div className="rounded-lg border border-border-default overflow-hidden shadow-elev-1">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border-default bg-surface-1">
-                    <th className="text-left px-4 py-3 text-text-muted font-medium">
-                      ID
-                    </th>
-                    <th className="text-left px-4 py-3 text-text-muted font-medium">
-                      Counterparty
-                    </th>
-                    <th className="text-left px-4 py-3 text-text-muted font-medium">
-                      Amount
-                    </th>
-                    <th className="text-left px-4 py-3 text-text-muted font-medium">
-                      Status
-                    </th>
-                    <th className="text-left px-4 py-3 text-text-muted font-medium">
-                      Created
-                    </th>
-                  </tr>
-                </thead>
-              </table>
-              <VirtualizedList
-                items={trades}
-                rowHeight={ROW_HEIGHT}
-                maxHeight={Math.min(trades.length * ROW_HEIGHT, 600)}
-                keyExtractor={(trade) => trade.tradeId}
-                renderItem={(trade, i) => (
-                  <div
-                    className={`grid grid-cols-5 gap-4 px-4 py-3 border-b border-border-default last:border-0 hover:bg-surface-2 transition-colors ${
-                      i % 2 === 0 ? "bg-surface-0" : "bg-surface-1"
-                    }`}
+            <>
+              {/* Desktop table (md+) */}
+              <div className="hidden md:block rounded-lg border border-border-default overflow-hidden shadow-elev-1">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-default bg-surface-1">
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">ID</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">Counterparty</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">Amount</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">Status</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">Created</th>
+                    </tr>
+                  </thead>
+                </table>
+                <VirtualizedList
+                  items={trades}
+                  rowHeight={ROW_HEIGHT}
+                  maxHeight={Math.min(trades.length * ROW_HEIGHT, 600)}
+                  keyExtractor={(trade) => trade.tradeId}
+                  renderItem={(trade, i) => (
+                    <div
+                      className={`grid grid-cols-5 gap-4 px-4 py-3 border-b border-border-default last:border-0 hover:bg-surface-2 transition-colors ${
+                        i % 2 === 0 ? "bg-surface-0" : "bg-surface-1"
+                      }`}
+                    >
+                      <div className="text-gold font-mono">
+                        <Link href={`/trades/${trade.tradeId}`} className="hover:underline underline-offset-4">
+                          {trade.tradeId.slice(0, 8)}...
+                        </Link>
+                      </div>
+                      <div className="text-text-secondary font-mono">{formatAddress(trade.sellerAddress)}</div>
+                      <div className="text-text-primary">{trade.amountCngn} cNGN</div>
+                      <div>
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
+                          {trade.status}
+                        </span>
+                      </div>
+                      <div className="text-text-secondary">{formatDate(trade.createdAt)}</div>
+                    </div>
+                  )}
+                />
+              </div>
+
+              {/* Mobile stacked cards (< md) — issue #39 */}
+              <div className="md:hidden flex flex-col gap-3">
+                {trades.map((trade) => (
+                  <Link
+                    key={trade.tradeId}
+                    href={`/trades/${trade.tradeId}`}
+                    className="block rounded-lg border border-border-default bg-surface-1 px-4 py-4 hover:bg-surface-2 transition-colors shadow-elev-1"
                   >
-                    <div className="text-gold font-mono">
-                      <Link
-                        href={`/trades/${trade.tradeId}`}
-                        className="hover:underline underline-offset-4"
-                      >
-                        {trade.tradeId.slice(0, 8)}...
-                      </Link>
-                    </div>
-                    <div className="text-text-secondary font-mono">
-                      {formatAddress(trade.sellerAddress)}
-                    </div>
-                    <div className="text-text-primary">
-                      {trade.amountCngn} cNGN
-                    </div>
-                    <div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${
-                          STATUS_STYLES[trade.status] ?? "text-text-muted"
-                        }`}
-                      >
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <span className="text-gold font-mono text-sm">{trade.tradeId.slice(0, 12)}…</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize flex-shrink-0 ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
                         {trade.status}
                       </span>
                     </div>
-                    <div className="text-text-secondary">
-                      {formatDate(trade.createdAt)}
-                    </div>
-                  </div>
-                )}
-              />
-            </div>
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                      <dt className="text-text-muted">Counterparty</dt>
+                      <dd className="text-text-secondary font-mono truncate">{formatAddress(trade.sellerAddress)}</dd>
+                      <dt className="text-text-muted">Amount</dt>
+                      <dd className="text-text-primary">{trade.amountCngn} cNGN</dd>
+                      <dt className="text-text-muted">Created</dt>
+                      <dd className="text-text-secondary">{formatDate(trade.createdAt)}</dd>
+                    </dl>
+                  </Link>
+                ))}
+              </div>
+            </>
           )}
 
           {/* Pagination */}

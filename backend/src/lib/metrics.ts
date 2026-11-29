@@ -793,158 +793,118 @@ export function __resetTradeExpiryMetricsForTests(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Evidence upload metrics (#173)
-//
-// Aggregate-only: labels are a fixed outcome set and a coarse size band. No
-// trade IDs, CIDs, filenames, uploader addresses, or evidence content are ever
-// recorded.
+// Stellar RPC fallback metrics (issue #83)
 // ---------------------------------------------------------------------------
-
-export type EvidenceUploadOutcome =
-  | "success"
-  | "validation_failed"
-  | "scan_blocked"
-  | "duplicate"
-  | "access_denied"
-  | "not_found"
-  | "failed";
-
-export type EvidenceSizeBand = "lt_1mb" | "1mb_to_10mb" | "10mb_to_50mb" | "gt_50mb" | "unknown";
-
-export interface EvidenceUploadMetricsRecorder {
-  recordEvidenceUpload(outcome: EvidenceUploadOutcome, sizeBand: EvidenceSizeBand): void;
-  recordEvidenceUploadRetry(): void;
-}
-
-let customEvidenceRecorder: EvidenceUploadMetricsRecorder | null = null;
-let evidenceUploadCounter: Counter | undefined;
-let evidenceUploadRetryCounter: Counter | undefined;
-
-export function __setEvidenceRecorderForTests(recorder: EvidenceUploadMetricsRecorder | null): void {
-  customEvidenceRecorder = recorder;
-}
-
-export function __resetEvidenceMetricsForTests(): void {
-  customEvidenceRecorder = null;
-  evidenceUploadCounter = undefined;
-  evidenceUploadRetryCounter = undefined;
-}
-
-function getEvidenceUploadCounter(): Counter {
-  if (!evidenceUploadCounter) {
-    evidenceUploadCounter = getMeter().createCounter("evidence_uploads_total", {
-      description:
-        "Evidence upload attempts by outcome and size band. Alert on a rising failed or scan_blocked share.",
-    });
-  }
-  return evidenceUploadCounter;
-}
-
-function getEvidenceUploadRetryCounter(): Counter {
-  if (!evidenceUploadRetryCounter) {
-    evidenceUploadRetryCounter = getMeter().createCounter("evidence_upload_retries_total", {
-      description:
-        "Evidence uploads resubmitting already-stored content (content-addressed duplicates), i.e. client retries that reached the server.",
-    });
-  }
-  return evidenceUploadRetryCounter;
-}
-
-/** Buckets a byte count into a coarse size band for metric labels. */
-export function classifyEvidenceSizeBand(bytes: number): EvidenceSizeBand {
-  if (!Number.isFinite(bytes) || bytes < 0) return "unknown";
-  const MB = 1024 * 1024;
-  if (bytes < MB) return "lt_1mb";
-  if (bytes < 10 * MB) return "1mb_to_10mb";
-  if (bytes <= 50 * MB) return "10mb_to_50mb";
-  return "gt_50mb";
-}
-
-export function recordEvidenceUpload(
-  outcome: EvidenceUploadOutcome,
-  sizeBand: EvidenceSizeBand,
-): void {
-  if (customEvidenceRecorder) {
-    customEvidenceRecorder.recordEvidenceUpload(outcome, sizeBand);
-    if (outcome === "duplicate") customEvidenceRecorder.recordEvidenceUploadRetry();
-    return;
-  }
-  getEvidenceUploadCounter().add(1, { outcome, size_band: sizeBand });
-  if (outcome === "duplicate") {
-    getEvidenceUploadRetryCounter().add(1);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Settlement outcome metrics (#175)
-//
-// Aggregate counts of how escrowed funds were settled, derived from verified
-// contract events. Labels are a fixed set; no trade IDs, amounts, or party
-// addresses are recorded.
-// ---------------------------------------------------------------------------
-
-export type SettlementOutcome = "released" | "refunded" | "split";
-export type SettlementSource = "release" | "dispute";
-
-export interface SettlementMetricsRecorder {
-  recordSettlementOutcome(outcome: SettlementOutcome, source: SettlementSource): void;
-}
-
-let customSettlementRecorder: SettlementMetricsRecorder | null = null;
-let settlementOutcomeCounter: Counter | undefined;
-
-export function __setSettlementRecorderForTests(recorder: SettlementMetricsRecorder | null): void {
-  customSettlementRecorder = recorder;
-}
-
-export function __resetSettlementMetricsForTests(): void {
-  customSettlementRecorder = null;
-  settlementOutcomeCounter = undefined;
-}
-
-function getSettlementOutcomeCounter(): Counter {
-  if (!settlementOutcomeCounter) {
-    settlementOutcomeCounter = getMeter().createCounter("innov8_settlement_outcomes_total", {
-      description:
-        "Settled escrow outcomes from verified events, by outcome (released, refunded, split) and source (release, dispute).",
-    });
-  }
-  return settlementOutcomeCounter;
-}
-
-/** True when a contract payout amount (bigint, number, or string) is greater than zero. */
-function isPositiveAmount(value: unknown): boolean {
-  if (value === null || value === undefined) return false;
-  try {
-    return BigInt(String(value)) > BigInt(0);
-  } catch {
-    return false;
-  }
-}
 
 /**
- * Classifies a resolved dispute by its payouts. Returns null when both payouts
- * are zero, since no funds moved and there is no outcome to count.
+ * Which RPC provider handled the call.
+ *  - "primary"  : the primary STELLAR_RPC_URL endpoint.
+ *  - "fallback" : a secondary endpoint used after primary failed or was slow.
  */
-export function classifyDisputeSettlement(
-  sellerPayout: unknown,
-  buyerRefund: unknown,
-): SettlementOutcome | null {
-  const toSeller = isPositiveAmount(sellerPayout);
-  const toBuyer = isPositiveAmount(buyerRefund);
-  if (toSeller && toBuyer) return "split";
-  if (toSeller) return "released";
-  if (toBuyer) return "refunded";
-  return null;
+export type RpcProviderSelection = "primary" | "fallback";
+
+/**
+ * Why a fallback was triggered.
+ *  - "primary_error"   : primary returned an error response.
+ *  - "primary_timeout" : primary did not respond in time.
+ *  - "circuit_open"    : circuit breaker was open for the primary.
+ *  - none (omitted)    : primary was used successfully.
+ */
+export type RpcFallbackReason = "primary_error" | "primary_timeout" | "circuit_open";
+
+export interface RpcFallbackMetricsRecorder {
+  recordProviderSelection(provider: RpcProviderSelection, endpoint: string, latencyMs: number): void;
+  recordFallback(reason: RpcFallbackReason, primaryEndpoint: string, fallbackEndpoint: string): void;
+  recordProviderFailureRate(provider: RpcProviderSelection, endpoint: string, failed: boolean): void;
 }
 
-export function recordSettlementOutcome(
-  outcome: SettlementOutcome,
-  source: SettlementSource,
+let rpcProviderCounter: Counter | undefined;
+let rpcProviderLatency: Histogram | undefined;
+let rpcFallbackCounter: Counter | undefined;
+let rpcFailureRateCounter: Counter | undefined;
+let rpcFallbackCustomRecorder: RpcFallbackMetricsRecorder | null = null;
+
+function getRpcProviderCounter(): Counter {
+  if (!rpcProviderCounter) {
+    rpcProviderCounter = getMeter().createCounter("stellar_rpc_provider_selections_total", {
+      description: "Total Stellar RPC calls broken down by provider (primary vs. fallback).",
+    });
+  }
+  return rpcProviderCounter;
+}
+
+function getRpcProviderLatency(): Histogram {
+  if (!rpcProviderLatency) {
+    rpcProviderLatency = getMeter().createHistogram("stellar_rpc_provider_latency_ms", {
+      description: "Per-provider Stellar RPC call latency in milliseconds.",
+      unit: "ms",
+    });
+  }
+  return rpcProviderLatency;
+}
+
+function getRpcFallbackCounter(): Counter {
+  if (!rpcFallbackCounter) {
+    rpcFallbackCounter = getMeter().createCounter("stellar_rpc_fallbacks_total", {
+      description: "Total times the Stellar RPC client fell back to a secondary provider.",
+    });
+  }
+  return rpcFallbackCounter;
+}
+
+function getRpcFailureRateCounter(): Counter {
+  if (!rpcFailureRateCounter) {
+    rpcFailureRateCounter = getMeter().createCounter("stellar_rpc_provider_failures_total", {
+      description: "Total failed Stellar RPC calls per provider, for failure rate computation.",
+    });
+  }
+  return rpcFailureRateCounter;
+}
+
+export function recordRpcProviderSelection(
+  provider: RpcProviderSelection,
+  endpoint: string,
+  latencyMs: number,
 ): void {
-  if (customSettlementRecorder) {
-    customSettlementRecorder.recordSettlementOutcome(outcome, source);
+  if (rpcFallbackCustomRecorder) {
+    rpcFallbackCustomRecorder.recordProviderSelection(provider, endpoint, latencyMs);
     return;
   }
-  getSettlementOutcomeCounter().add(1, { outcome, source });
+  getRpcProviderCounter().add(1, { provider, endpoint });
+  getRpcProviderLatency().record(latencyMs, { provider, endpoint });
+}
+
+export function recordRpcFallback(
+  reason: RpcFallbackReason,
+  primaryEndpoint: string,
+  fallbackEndpoint: string,
+): void {
+  if (rpcFallbackCustomRecorder) {
+    rpcFallbackCustomRecorder.recordFallback(reason, primaryEndpoint, fallbackEndpoint);
+    return;
+  }
+  getRpcFallbackCounter().add(1, { reason, primary_endpoint: primaryEndpoint, fallback_endpoint: fallbackEndpoint });
+}
+
+export function recordRpcProviderFailure(
+  provider: RpcProviderSelection,
+  endpoint: string,
+): void {
+  if (rpcFallbackCustomRecorder) {
+    rpcFallbackCustomRecorder.recordProviderFailureRate(provider, endpoint, true);
+    return;
+  }
+  getRpcFailureRateCounter().add(1, { provider, endpoint });
+}
+
+export function __setRpcFallbackRecorderForTests(recorder: RpcFallbackMetricsRecorder | null): void {
+  rpcFallbackCustomRecorder = recorder;
+}
+
+export function __resetRpcFallbackMetricsForTests(): void {
+  rpcFallbackCustomRecorder = null;
+  rpcProviderCounter = undefined;
+  rpcProviderLatency = undefined;
+  rpcFallbackCounter = undefined;
+  rpcFailureRateCounter = undefined;
 }

@@ -11,16 +11,16 @@ crate-type = ["cdylib", "rlib"]
 wasm = []
 
 [dependencies]
-soroban-sdk = "25.3.0"
+soroban-sdk = "29.0.1"
 
 # Enable testutils on host builds so integration tests can import `test_fixture`
 # without changing `cargo test` flags. WASM builds (target wasm32) keep the
 # lean dependency without testutils.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-soroban-sdk = { version = "25.3.0", features = ["testutils"] }
+soroban-sdk = { version = "29.0.1", features = ["testutils"] }
 
 [dev-dependencies]
-soroban-sdk = { version = "25.3.0", features = ["testutils"] }
+soroban-sdk = { version = "29.0.1", features = ["testutils"] }
 quickcheck = "1.0"
 quickcheck_macros = "1.0"
 proptest = "1"
@@ -133,3 +133,18 @@ path = "tests/pause_metadata_tests.rs"
 [[test]]
 name = "trade_state_machine_proptest"
 path = "tests/trade_state_machine_proptest.rs"
+
+# Issue #52 — zero-value deposit rejection
+[[test]]
+name = "zero_value_deposit_tests"
+path = "tests/zero_value_deposit_tests.rs"
+
+# Issue #57 — fee rounding invariant tests
+[[test]]
+name = "fee_rounding_invariant_tests"
+path = "tests/fee_rounding_invariant_tests.rs"
+
+# Issue #59 — fuzz dispute settlement paths
+[[test]]
+name = "dispute_settlement_fuzz_tests"
+path = "tests/dispute_settlement_fuzz_tests.rs"
