@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate date input
         env:
@@ -49,7 +49,7 @@ jobs:
           node scripts/generate-changelog.mjs "$RUNNER_TEMP/prs.json" \
             --version "$VERSION" --out "$RUNNER_TEMP/CHANGELOG_DRAFT.md"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: changelog-draft
           path: ${{ runner.temp }}/CHANGELOG_DRAFT.md
