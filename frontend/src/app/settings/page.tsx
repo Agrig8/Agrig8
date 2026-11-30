@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Spinner } from "@/components/ui/Spinner";
 import { webhooksApi, AVAILABLE_EVENTS, Webhook } from "@/lib/api/webhooks";
 import { request } from "@/lib/api/client";
+import { useNetworkPreference, type StellarNetwork } from "@/hooks/useNetworkPreference";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -771,6 +772,8 @@ function LinkedWalletsSection({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function SettingsPage() {
+  const displayCurrency = useUIStore((st) => st.currencyDisplay);
+  const setDisplayCurrency = useUIStore((st) => st.setCurrency);
   const {
     address,
     token,
@@ -793,11 +796,17 @@ export default function SettingsPage() {
     quietHoursEnd: "07:00",
   });
 
+  const { network: savedNetwork, setNetwork: persistNetwork, isUnsupported: networkUnsupported } = useNetworkPreference();
   const [prefs, setPrefs] = useState<AppPrefs>({
     network: "testnet",
     currency: "USD",
     autoSignOut: "30",
   });
+
+  // Sync network from persisted storage on mount (issue #36)
+  useEffect(() => {
+    setPrefs((prev) => ({ ...prev, network: savedNetwork }));
+  }, [savedNetwork]);
 
   const [copied, setCopied] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
@@ -848,7 +857,9 @@ export default function SettingsPage() {
       return;
     }
 
-    // Preferences are local-only for now; extend with API call as needed.
+    // Persist network selection to localStorage (issue #36)
+    persistNetwork(prefs.network as StellarNetwork);
+
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
   }
@@ -1037,6 +1048,8 @@ export default function SettingsPage() {
               onStartChange={(v) => setNotif("quietHoursStart", v)}
               onEndChange={(v) => setNotif("quietHoursEnd", v)}
             />
+            <Divider />
+            <EventChannelPreferences token={token} />
           </div>
         </SectionCard>
 
@@ -1046,6 +1059,11 @@ export default function SettingsPage() {
           description="Network, display currency, and session settings."
         >
           <div className="space-y-5">
+            {networkUnsupported && (
+              <div role="alert" className="rounded-lg border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm text-status-warning">
+                <strong>Unsupported network:</strong> This deployment is configured for Testnet. Switching to Mainnet may result in failed transactions. Contact your administrator to enable Mainnet support.
+              </div>
+            )}
             <SelectField
               label="Network"
               description="The Stellar network your wallet interacts with."
@@ -1067,6 +1085,17 @@ export default function SettingsPage() {
                 { value: "USD", label: "USD — US Dollar" },
                 { value: "EUR", label: "EUR — Euro" },
                 { value: "GBP", label: "GBP — British Pound" },
+              ]}
+            />
+            <Divider />
+            <SelectField
+              label="Display currency"
+              description="Currency used to show trade amounts. The on-chain cNGN value stays authoritative."
+              value={displayCurrency}
+              onChange={(v) => setDisplayCurrency(v as "USDC" | "NGN")}
+              options={[
+                { value: "USDC", label: "USDC — USD Coin" },
+                { value: "NGN", label: "NGN — Nigerian Naira" },
               ]}
             />
             <Divider />
