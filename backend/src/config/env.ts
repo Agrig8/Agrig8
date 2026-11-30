@@ -103,12 +103,16 @@ export const envSchema = z.object({
 
   // Evidence / manifest retention
   EVIDENCE_MAX_BYTES: z.coerce.number().default(52428800),
+  EVIDENCE_MAX_UPLOADS_PER_ACCOUNT: z.coerce.number().int().positive().default(20),
   EVIDENCE_METADATA_RETENTION_DAYS: z.coerce.number().default(90),
   EVIDENCE_SCAN_REQUIRED: z
     .string()
     .default('false')
     .transform((value: string) => value.toLowerCase() === 'true'),
   MANIFEST_PII_RETENTION_DAYS: z.coerce.number().default(30),
+  // Trade Archive Retention Policy (Issue #144): days a terminal trade record
+  // is kept before it becomes eligible for archive storage.
+  TRADE_ARCHIVE_RETENTION_DAYS: z.coerce.number().int().nonnegative().default(730),
 
   // Soroban event listener
   EVENT_POLL_INTERVAL_MS: z.coerce.number().default(10000),
