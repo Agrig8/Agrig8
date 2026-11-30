@@ -2,8 +2,10 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { errorHandler } from "./middleware/errorHandler";
+import { retryClassificationMiddleware } from "./middleware/retryClassification.middleware";
 import { correlationIdMiddleware } from "./middleware/correlationId.middleware";
 import { tracingMiddleware } from "./middleware/tracing.middleware";
+import { latencyTrackingMiddleware } from "./lib/latencyPercentiles";
 import loggerMiddleware, { appLogger } from "./middleware/logger";
 import { bodyParsers } from "./middleware/bodyLimits";
 import { requestLoggerMiddleware } from "./middleware/request.logger.middleware";
@@ -110,6 +112,7 @@ export function createApp(isShuttingDown?: () => boolean): express.Application {
   app.use(loggerMiddleware);
   // Structured per-request logger: method, path, status, durationMs, correlationId, userId, userAgent, ip
   app.use(requestLoggerMiddleware);
+  app.use(latencyTrackingMiddleware);
 
   // Enhanced health check with deep introspection
   app.use("/health", createHealthRouter(isShuttingDown));
@@ -192,6 +195,10 @@ export function createApp(isShuttingDown?: () => boolean): express.Application {
       }
     }
     if (errIdx !== -1) stack.splice(errIdx, 1);
+    // Also remove any stale retryClassification layer before re-adding the pair.
+    const retryIdx = stack.findLastIndex((l: any) => l.handle === retryClassificationMiddleware);
+    if (retryIdx !== -1) stack.splice(retryIdx, 1);
+    _originalUse(retryClassificationMiddleware);
     _originalUse(errorHandler);
   }
 
@@ -207,7 +214,8 @@ export function createApp(isShuttingDown?: () => boolean): express.Application {
     return result;
   };
 
-  // Initial registration
+  // Initial registration — retryClassification annotates before errorHandler formats.
+  app.use(retryClassificationMiddleware);
   app.use(errorHandler);
 
   return app;

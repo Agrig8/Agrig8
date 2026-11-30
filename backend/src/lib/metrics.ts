@@ -793,69 +793,118 @@ export function __resetTradeExpiryMetricsForTests(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Rate-limit metrics (issue #48)
+// Stellar RPC fallback metrics (issue #83)
 // ---------------------------------------------------------------------------
 
 /**
- * Decision recorded for each request that passes through a rate limiter.
- *  - accepted  : request was under the limit and allowed through.
- *  - rejected  : request exceeded the limit and was blocked (429).
- *  - bypassed  : rate limiting was skipped for this request (e.g. health check
- *                paths, internal service-to-service calls that carry a bypass
- *                header, or fail-open during store unavailability).
+ * Which RPC provider handled the call.
+ *  - "primary"  : the primary STELLAR_RPC_URL endpoint.
+ *  - "fallback" : a secondary endpoint used after primary failed or was slow.
  */
-export type RateLimitDecision = "accepted" | "rejected" | "bypassed";
+export type RpcProviderSelection = "primary" | "fallback";
 
 /**
- * Broad route category labels used as the `route_category` metric dimension.
- * Keep the cardinality low — do NOT use per-route paths here.
+ * Why a fallback was triggered.
+ *  - "primary_error"   : primary returned an error response.
+ *  - "primary_timeout" : primary did not respond in time.
+ *  - "circuit_open"    : circuit breaker was open for the primary.
+ *  - none (omitted)    : primary was used successfully.
  */
-export type RateLimitRouteCategory =
-  | "auth"
-  | "auth_refresh"
-  | "trade"
-  | "user"
-  | "dispute"
-  | "admin"
-  | "evidence_upload"
-  | "trade_export"
-  | "batch_query"
-  | "webhook"
-  | "other";
+export type RpcFallbackReason = "primary_error" | "primary_timeout" | "circuit_open";
 
-export interface RateLimitMetricsRecorder {
-  record(category: RateLimitRouteCategory, decision: RateLimitDecision): void;
+export interface RpcFallbackMetricsRecorder {
+  recordProviderSelection(provider: RpcProviderSelection, endpoint: string, latencyMs: number): void;
+  recordFallback(reason: RpcFallbackReason, primaryEndpoint: string, fallbackEndpoint: string): void;
+  recordProviderFailureRate(provider: RpcProviderSelection, endpoint: string, failed: boolean): void;
 }
 
-let rateLimitCounter: Counter | undefined;
-let rateLimitCustomRecorder: RateLimitMetricsRecorder | null = null;
+let rpcProviderCounter: Counter | undefined;
+let rpcProviderLatency: Histogram | undefined;
+let rpcFallbackCounter: Counter | undefined;
+let rpcFailureRateCounter: Counter | undefined;
+let rpcFallbackCustomRecorder: RpcFallbackMetricsRecorder | null = null;
 
-function getRateLimitCounter(): Counter {
-  if (!rateLimitCounter) {
-    rateLimitCounter = getMeter().createCounter("api_rate_limit_decisions_total", {
-      description:
-        "Total rate-limit decisions by route category and decision (accepted/rejected/bypassed).",
+function getRpcProviderCounter(): Counter {
+  if (!rpcProviderCounter) {
+    rpcProviderCounter = getMeter().createCounter("stellar_rpc_provider_selections_total", {
+      description: "Total Stellar RPC calls broken down by provider (primary vs. fallback).",
     });
   }
-  return rateLimitCounter;
+  return rpcProviderCounter;
 }
 
-export function recordRateLimitDecision(
-  category: RateLimitRouteCategory,
-  decision: RateLimitDecision,
+function getRpcProviderLatency(): Histogram {
+  if (!rpcProviderLatency) {
+    rpcProviderLatency = getMeter().createHistogram("stellar_rpc_provider_latency_ms", {
+      description: "Per-provider Stellar RPC call latency in milliseconds.",
+      unit: "ms",
+    });
+  }
+  return rpcProviderLatency;
+}
+
+function getRpcFallbackCounter(): Counter {
+  if (!rpcFallbackCounter) {
+    rpcFallbackCounter = getMeter().createCounter("stellar_rpc_fallbacks_total", {
+      description: "Total times the Stellar RPC client fell back to a secondary provider.",
+    });
+  }
+  return rpcFallbackCounter;
+}
+
+function getRpcFailureRateCounter(): Counter {
+  if (!rpcFailureRateCounter) {
+    rpcFailureRateCounter = getMeter().createCounter("stellar_rpc_provider_failures_total", {
+      description: "Total failed Stellar RPC calls per provider, for failure rate computation.",
+    });
+  }
+  return rpcFailureRateCounter;
+}
+
+export function recordRpcProviderSelection(
+  provider: RpcProviderSelection,
+  endpoint: string,
+  latencyMs: number,
 ): void {
-  if (rateLimitCustomRecorder) {
-    rateLimitCustomRecorder.record(category, decision);
+  if (rpcFallbackCustomRecorder) {
+    rpcFallbackCustomRecorder.recordProviderSelection(provider, endpoint, latencyMs);
     return;
   }
-  getRateLimitCounter().add(1, { route_category: category, decision });
+  getRpcProviderCounter().add(1, { provider, endpoint });
+  getRpcProviderLatency().record(latencyMs, { provider, endpoint });
 }
 
-export function __setRateLimitRecorderForTests(recorder: RateLimitMetricsRecorder | null): void {
-  rateLimitCustomRecorder = recorder;
+export function recordRpcFallback(
+  reason: RpcFallbackReason,
+  primaryEndpoint: string,
+  fallbackEndpoint: string,
+): void {
+  if (rpcFallbackCustomRecorder) {
+    rpcFallbackCustomRecorder.recordFallback(reason, primaryEndpoint, fallbackEndpoint);
+    return;
+  }
+  getRpcFallbackCounter().add(1, { reason, primary_endpoint: primaryEndpoint, fallback_endpoint: fallbackEndpoint });
 }
 
-export function __resetRateLimitMetricsForTests(): void {
-  rateLimitCustomRecorder = null;
-  rateLimitCounter = undefined;
+export function recordRpcProviderFailure(
+  provider: RpcProviderSelection,
+  endpoint: string,
+): void {
+  if (rpcFallbackCustomRecorder) {
+    rpcFallbackCustomRecorder.recordProviderFailureRate(provider, endpoint, true);
+    return;
+  }
+  getRpcFailureRateCounter().add(1, { provider, endpoint });
+}
+
+export function __setRpcFallbackRecorderForTests(recorder: RpcFallbackMetricsRecorder | null): void {
+  rpcFallbackCustomRecorder = recorder;
+}
+
+export function __resetRpcFallbackMetricsForTests(): void {
+  rpcFallbackCustomRecorder = null;
+  rpcProviderCounter = undefined;
+  rpcProviderLatency = undefined;
+  rpcFallbackCounter = undefined;
+  rpcFailureRateCounter = undefined;
 }
