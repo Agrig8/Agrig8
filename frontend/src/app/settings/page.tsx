@@ -1046,6 +1046,8 @@ export default function SettingsPage() {
               onStartChange={(v) => setNotif("quietHoursStart", v)}
               onEndChange={(v) => setNotif("quietHoursEnd", v)}
             />
+            <Divider />
+            <EventChannelPreferences token={token} />
           </div>
         </SectionCard>
 
