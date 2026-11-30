@@ -4,6 +4,11 @@ import { prisma as defaultPrisma } from "../lib/db";
 import { IPFSService, ServiceUnavailableError } from "./ipfs.service";
 import { getAdminAllowlistLowercase } from "../lib/accessControl";
 import { env } from "../config/env";
+import {
+    classifyEvidenceSizeBand,
+    recordEvidenceUpload,
+    type EvidenceUploadOutcome,
+} from "../lib/metrics";
 
 export class EvidenceAccessDeniedError extends Error {
     status = 403;
@@ -45,6 +50,17 @@ export class EvidenceScanError extends Error {
     }
 }
 
+export class EvidenceQuotaExceededError extends Error {
+    status = 429;
+    retryable = true;
+    remainingQuota: number;
+    constructor(remainingQuota = 0, message = "Evidence upload quota exceeded for this account") {
+        super(message);
+        this.name = "EvidenceQuotaExceededError";
+        this.remainingQuota = remainingQuota;
+    }
+}
+
 export interface EvidenceScanResult {
     clean: boolean;
     reason?: string;
@@ -73,6 +89,16 @@ type EvidenceDatabase = {
     trade: Pick<PrismaClient["trade"], "findUnique">;
     tradeEvidence: Pick<PrismaClient["tradeEvidence"], "findMany" | "create">;
 };
+
+/** Maps an upload failure to a bounded metric outcome label. */
+export function classifyEvidenceUploadError(err: unknown): EvidenceUploadOutcome {
+    if (err instanceof EvidenceValidationError) return "validation_failed";
+    if (err instanceof EvidenceScanError) return "scan_blocked";
+    if (err instanceof EvidenceDuplicateError) return "duplicate";
+    if (err instanceof EvidenceAccessDeniedError) return "access_denied";
+    if (err instanceof EvidenceTradeNotFoundError) return "not_found";
+    return "failed";
+}
 
 export class EvidenceService {
     private ipfs: IPFSService;
@@ -138,6 +164,22 @@ export class EvidenceService {
         callerAddress: string,
         file: Express.Multer.File,
     ) {
+        const sizeBand = classifyEvidenceSizeBand((file as any)?.size ?? file?.buffer?.length ?? NaN);
+        try {
+            const result = await this.performVideoEvidenceUpload(tradeId, callerAddress, file);
+            recordEvidenceUpload("success", sizeBand);
+            return result;
+        } catch (err) {
+            recordEvidenceUpload(classifyEvidenceUploadError(err), sizeBand);
+            throw err;
+        }
+    }
+
+    private async performVideoEvidenceUpload(
+        tradeId: string,
+        callerAddress: string,
+        file: Express.Multer.File,
+    ) {
         const trade = await this.prisma.trade.findUnique({ where: { tradeId } });
         if (!trade) throw new EvidenceTradeNotFoundError();
 
@@ -147,6 +189,15 @@ export class EvidenceService {
             trade.sellerAddress.toLowerCase() !== caller
         ) {
             throw new EvidenceAccessDeniedError();
+        }
+
+        // Per-account upload quota — abuse limit (issue #78).
+        const maxUploads = env.EVIDENCE_MAX_UPLOADS_PER_ACCOUNT;
+        const uploadCount = await this.prisma.evidence.count({
+            where: { uploaderAddress: callerAddress },
+        });
+        if (uploadCount >= maxUploads) {
+            throw new EvidenceQuotaExceededError(0, `Evidence upload quota exceeded: ${uploadCount}/${maxUploads} uploads used`);
         }
 
         // Validate declared mime type

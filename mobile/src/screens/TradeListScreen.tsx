@@ -46,6 +46,7 @@ const STATUS_COLORS: Record<TradeStatus, string> = {
   DISPUTED: '#EF4444',
   COMPLETED: '#34D399',
   REFUNDED: '#6B7280',
+  EXPIRED: '#6B7280',
 };
 
 // Labels must match web StatusBadge copy verbatim (issue #249).
@@ -57,6 +58,7 @@ const STATUS_LABELS: Record<TradeStatus, string> = {
   DISPUTED: 'Disputed',
   COMPLETED: 'Completed',
   REFUNDED: 'Refunded',
+  EXPIRED: 'Expired',
 };
 
 function TradeCard({
@@ -88,7 +90,11 @@ function TradeCard({
     >
       <View style={styles.cardRow}>
         <Text style={styles.tradeId}>#{trade.tradeId.slice(0, 8)}</Text>
-        <View style={[styles.statusBadge, { backgroundColor: `${statusColor}22` }]}>
+        <View
+          style={[styles.statusBadge, { backgroundColor: `${statusColor}22` }]}
+          accessibilityRole="text"
+          accessibilityLabel={`Status: ${STATUS_LABELS[trade.status] ?? trade.status}`}
+        >
           <Text style={[styles.statusText, { color: statusColor }]}>{STATUS_LABELS[trade.status] ?? trade.status}</Text>
         </View>
       </View>
