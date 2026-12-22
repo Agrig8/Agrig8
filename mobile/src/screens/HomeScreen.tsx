@@ -81,7 +81,7 @@ export default function HomeScreen() {
   return (
     <ScrollView contentContainerStyle={[styles.container, contentStyle]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Stellar Mobile</Text>
+        <Text style={styles.title} accessibilityRole="header">Stellar Mobile</Text>
         <Text style={styles.subtitle}>Trust as a Service for Agricultural Products</Text>
       </View>
 
@@ -111,7 +111,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: '#f5f5f5',
     padding: 20,
   },
@@ -147,13 +147,15 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   link: {
+    minHeight: 44,
+    justifyContent: 'center',
     marginTop: 12,
     paddingVertical: 8,
   },
   linkText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#b8860b',
+    color: '#7a5210',
   },
   skeleton: {
     backgroundColor: '#e5e7eb',

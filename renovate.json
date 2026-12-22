@@ -1,0 +1,133 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates grouped by stack. Policy: docs/adr/ADR-008-renovate-dependency-updates.md. GitHub Actions stay with Dependabot.",
+  "extends": [
+    "config:recommended",
+    ":disableRateLimiting"
+  ],
+  "enabledManagers": [
+    "npm",
+    "cargo",
+    "docker-compose",
+    "kubernetes"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "timezone": "Etc/UTC",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "automerge": false,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": false,
+    "schedule": [
+      "before 6am on monday"
+    ]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "groupName": null,
+    "schedule": [],
+    "minimumReleaseAge": null,
+    "labels": [
+      "dependencies",
+      "security"
+    ],
+    "automerge": false
+  },
+  "osvVulnerabilityAlerts": true,
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^infra/k8s/.+\\.ya?ml$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "One frontend PR per window",
+      "matchFileNames": [
+        "frontend/**"
+      ],
+      "groupName": "frontend",
+      "addLabels": [
+        "frontend"
+      ]
+    },
+    {
+      "description": "One backend PR per window. backend/package.json also carries Prisma, so never automerge.",
+      "matchFileNames": [
+        "backend/**"
+      ],
+      "groupName": "backend",
+      "addLabels": [
+        "backend"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "One mobile PR per window",
+      "matchFileNames": [
+        "mobile/**"
+      ],
+      "groupName": "mobile",
+      "addLabels": [
+        "mobile"
+      ]
+    },
+    {
+      "description": "Root tooling",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "package.json"
+      ],
+      "groupName": "root tooling",
+      "addLabels": [
+        "tooling"
+      ]
+    },
+    {
+      "description": "routes-d was never covered by automated updates; leave it that way until someone owns it",
+      "matchFileNames": [
+        "routes-d/**"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "One contracts PR per window, never automerged",
+      "matchFileNames": [
+        "contracts/**"
+      ],
+      "groupName": "contracts",
+      "addLabels": [
+        "contracts"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Images pinned as repo:tag@sha256, the same form scripts/pin-image-digests.sh writes",
+      "matchManagers": [
+        "docker-compose",
+        "kubernetes"
+      ],
+      "groupName": "infra images",
+      "addLabels": [
+        "infra"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "Images this project builds itself are deployed by its own release process",
+      "matchManagers": [
+        "kubernetes"
+      ],
+      "matchPackageNames": [
+        "kingfrankhood/**",
+        "ghcr.io/kingfrankhood/**"
+      ],
+      "enabled": false
+    }
+  ]
+}

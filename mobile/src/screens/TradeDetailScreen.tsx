@@ -27,6 +27,7 @@ import { buildSupportMailto } from '../constants/support';
 import { webUrlFor } from '../constants/links';
 import { formatAmount } from '../utils/formatAmount';
 import { guardHighValueAction } from '../services/highValueReauth';
+import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import type { AdminErrorView } from '../api/errors';
 
@@ -67,10 +68,15 @@ type TimelineStep = {
 };
 
 function InfoRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  const { isLargeText } = useResponsiveLayout();
   return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={[styles.infoValue, mono && styles.mono]}>{value}</Text>
+    <View style={isLargeText ? styles.infoRowStacked : styles.infoRow} accessible>
+      <Text style={isLargeText ? styles.infoLabelStacked : styles.infoLabel}>{label}</Text>
+      <Text
+        style={[isLargeText ? styles.infoValueStacked : styles.infoValue, mono && styles.mono]}
+      >
+        {value}
+      </Text>
     </View>
   );
 }
@@ -175,7 +181,8 @@ function TradeDeadline({ expiresAt }: { expiresAt: string }) {
 export default function TradeDetailScreen({ route, navigation, embedded = false }: Props) {
   const { tradeId } = route.params;
   const insets = useSafeAreaInsets();
-  const { contentStyle } = useResponsiveLayout();
+  const { contentStyle, isLargeText } = useResponsiveLayout();
+  const { isOffline } = useNetworkStatus();
   const topPad = embedded ? 0 : insets.top;
   const frameStyle = embedded ? undefined : contentStyle;
   const {
@@ -393,6 +400,9 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
     status === 'FUNDED' ||
     status === 'DELIVERED';
   const canUploadEvidence = status === 'DISPUTED';
+  // These actions are not queued, so they cannot work offline (issue #345).
+  const actionsDisabled = actionLoading || isOffline;
+  const actionState = { disabled: actionsDisabled, busy: actionLoading };
 
   if (isLoading && !currentTrade) {
     return (
@@ -429,11 +439,12 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
               accessible
               accessibilityRole="button"
               accessibilityLabel="Go back"
+              style={styles.headerButton}
             >
               <Text style={styles.backText}>← Back</Text>
             </TouchableOpacity>
           )}
-          <Text style={styles.headerTitle}>Trade Detail</Text>
+          <Text style={styles.headerTitle} accessibilityRole="header">Trade Detail</Text>
           <View style={{ width: 60 }} />
         </View>
         <View style={styles.bannerWrap}>
@@ -472,14 +483,15 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
             accessible
             accessibilityRole="button"
             accessibilityLabel="Go back"
+            style={styles.headerButton}
           >
             <Text style={styles.backText}>← Back</Text>
           </TouchableOpacity>
         )}
-        <Text style={styles.headerTitle}>Trade Detail</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Trade Detail</Text>
         <TouchableOpacity
           onPress={handleShare}
-          style={{ width: 60, alignItems: 'flex-end' }}
+          style={[styles.headerButton, { alignItems: 'flex-end' }]}
           testID="share-btn"
           accessible
           accessibilityRole="button"
@@ -575,10 +587,11 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
               </View>
             ))
           )}
-          <View style={styles.noteInputRow}>
+          <View style={isLargeText ? styles.stacked : styles.noteInputRow}>
             <TextInput
-              style={styles.noteInput}
+              style={[styles.noteInput, isLargeText && styles.noStretch]}
               placeholder="Add a note…"
+              accessibilityLabel="Add a note"
               value={noteInput}
               onChangeText={setNoteInput}
               multiline
@@ -588,6 +601,9 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
               style={[styles.noteSubmitBtn, noteSubmitting && styles.btnDisabled]}
               onPress={handleAddNote}
               disabled={noteSubmitting}
+              accessibilityRole="button"
+              accessibilityLabel="Save note"
+              accessibilityState={{ disabled: noteSubmitting, busy: noteSubmitting }}
             >
               {noteSubmitting ? (
                 <ActivityIndicator color="#fff" size="small" />
@@ -602,11 +618,20 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Actions</Text>
 
+          {isOffline && (canDeposit || canConfirm || canRelease || canDispute) ? (
+            <Text style={styles.offlineText} accessibilityLiveRegion="polite">
+              You're offline. Trade actions will be available when you reconnect.
+            </Text>
+          ) : null}
+
           {canDeposit && (
             <TouchableOpacity
-              style={[styles.actionBtn, styles.depositBtn, actionLoading && styles.btnDisabled]}
+              style={[styles.actionBtn, styles.depositBtn, actionsDisabled && styles.btnDisabled]}
               onPress={handleDeposit}
-              disabled={actionLoading}
+              disabled={actionsDisabled}
+              accessibilityRole="button"
+              accessibilityLabel="Deposit funds"
+              accessibilityState={actionState}
               testID="deposit-funds-btn"
             >
               {actionLoading ? (
@@ -619,9 +644,12 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
 
           {canConfirm && (
             <TouchableOpacity
-              style={[styles.actionBtn, styles.confirmBtn, actionLoading && styles.btnDisabled]}
+              style={[styles.actionBtn, styles.confirmBtn, actionsDisabled && styles.btnDisabled]}
               onPress={handleConfirmDelivery}
-              disabled={actionLoading}
+              disabled={actionsDisabled}
+              accessibilityRole="button"
+              accessibilityLabel="Confirm delivery"
+              accessibilityState={actionState}
               testID="confirm-delivery-btn"
             >
               {actionLoading ? (
@@ -634,9 +662,12 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
 
           {canRelease && (
             <TouchableOpacity
-              style={[styles.actionBtn, styles.releaseBtn, actionLoading && styles.btnDisabled]}
+              style={[styles.actionBtn, styles.releaseBtn, actionsDisabled && styles.btnDisabled]}
               onPress={handleReleaseFunds}
-              disabled={actionLoading}
+              disabled={actionsDisabled}
+              accessibilityRole="button"
+              accessibilityLabel="Release funds"
+              accessibilityState={actionState}
               testID="release-funds-btn"
             >
               {actionLoading ? (
@@ -649,9 +680,12 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
 
           {canDispute && (
             <TouchableOpacity
-              style={[styles.actionBtn, styles.disputeBtn, actionLoading && styles.btnDisabled]}
+              style={[styles.actionBtn, styles.disputeBtn, actionsDisabled && styles.btnDisabled]}
               onPress={() => setDisputeModalVisible(true)}
-              disabled={actionLoading}
+              disabled={actionsDisabled}
+              accessibilityRole="button"
+              accessibilityLabel="Initiate dispute"
+              accessibilityState={actionState}
               testID="initiate-dispute-btn"
             >
               <Text style={styles.actionBtnText}>⚠️ Initiate Dispute</Text>
@@ -662,6 +696,8 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
             <TouchableOpacity
               style={[styles.actionBtn, styles.evidenceBtn]}
               onPress={() => navigation.navigate('EvidenceCapture', { tradeId: currentTrade.tradeId })}
+              accessibilityRole="button"
+              accessibilityLabel="Upload evidence"
             >
               <Text style={styles.actionBtnText}>📹 Upload Evidence</Text>
             </TouchableOpacity>
@@ -681,29 +717,44 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
         onRequestClose={() => setDisputeModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Initiate Dispute</Text>
+          <ScrollView
+            style={styles.modalCard}
+            contentContainerStyle={styles.modalContent}
+            accessibilityViewIsModal
+          >
+            <Text style={styles.modalTitle} accessibilityRole="header">Initiate Dispute</Text>
             <Text style={styles.modalBody}>Describe the issue with this trade:</Text>
             <TextInput
               style={styles.textInput}
               multiline
               numberOfLines={4}
+              accessibilityLabel="Dispute reason"
               placeholder="e.g. Goods arrived damaged, quantity mismatch…"
               value={disputeReason}
               onChangeText={setDisputeReason}
               textAlignVertical="top"
             />
-            <View style={styles.modalActions}>
+            <View style={isLargeText ? styles.stacked : styles.modalActions}>
               <TouchableOpacity
-                style={[styles.modalBtn, styles.cancelBtn]}
+                style={[styles.modalBtn, isLargeText && styles.noStretch, styles.cancelBtn]}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel dispute"
                 onPress={() => { setDisputeModalVisible(false); setDisputeReason(''); }}
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.modalBtn, styles.submitBtn, actionLoading && styles.btnDisabled]}
+                style={[
+                  styles.modalBtn,
+                  isLargeText && styles.noStretch,
+                  styles.submitBtn,
+                  actionsDisabled && styles.btnDisabled,
+                ]}
                 onPress={handleDisputeSubmit}
-                disabled={actionLoading}
+                disabled={actionsDisabled}
+                accessibilityRole="button"
+                accessibilityLabel="Submit dispute"
+                accessibilityState={actionState}
               >
                 {actionLoading ? (
                   <ActivityIndicator color="#fff" />
@@ -712,7 +763,7 @@ export default function TradeDetailScreen({ route, navigation, embedded = false 
                 )}
               </TouchableOpacity>
             </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
     </View>
@@ -732,7 +783,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e0e8e0',
   },
-  backText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500', width: 60 },
+  headerButton: { minWidth: 60, minHeight: 44, justifyContent: 'center' },
+  backText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500' },
   shareText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500' },
   headerTitle: { fontSize: 18, fontWeight: '700', color: '#1a3a1a' },
   content: { padding: 16, gap: 16 },
@@ -747,7 +799,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 2,
   },
-  tradeIdText: { fontSize: 12, color: '#888', fontFamily: 'monospace' },
+  tradeIdText: { fontSize: 12, color: '#555', fontFamily: 'monospace' },
   statusBadge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 16 },
   statusText: { fontSize: 13, fontWeight: '700' },
   amountText: { fontSize: 28, fontWeight: '800', color: '#1a3a1a' },
@@ -768,7 +820,13 @@ const styles = StyleSheet.create({
   },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: '#1a3a1a', marginBottom: 4 },
   infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
-  infoLabel: { fontSize: 13, color: '#888', flex: 1 },
+  infoLabel: { fontSize: 13, color: '#555', flex: 1 },
+  infoRowStacked: { gap: 2 },
+  infoLabelStacked: { fontSize: 13, color: '#555' },
+  infoValueStacked: { fontSize: 13, color: '#1a3a1a' },
+  stacked: { gap: 12, marginTop: 8 },
+  noStretch: { flex: 0 },
+  offlineText: { fontSize: 14, lineHeight: 20, color: '#92400E' },
   infoValue: { fontSize: 13, color: '#1a3a1a', flex: 2, textAlign: 'right' },
   mono: { fontFamily: 'monospace', fontSize: 11 },
   timelineRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -790,33 +848,35 @@ const styles = StyleSheet.create({
   timelineDotActive: {
     backgroundColor: '#14B8A6',
   },
-  timelineLabel: { fontSize: 13, color: '#888' },
+  timelineLabel: { fontSize: 13, color: '#555' },
   timelineLabelActive: { color: '#1a3a1a', fontWeight: '600' },
   actionBtn: {
     borderRadius: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 14,
     alignItems: 'center',
   },
-  depositBtn: { backgroundColor: '#3B82F6' },
+  depositBtn: { backgroundColor: '#2563EB' },
   confirmBtn: { backgroundColor: '#2d6a2d' },
-  releaseBtn: { backgroundColor: '#14B8A6' },
+  releaseBtn: { backgroundColor: '#0F766E' },
   disputeBtn: { backgroundColor: '#DC2626' },
   evidenceBtn: { backgroundColor: '#2563EB' },
   btnDisabled: { opacity: 0.6 },
   actionBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  noActionsText: { fontSize: 14, color: '#888', textAlign: 'center', paddingVertical: 8 },
+  noActionsText: { fontSize: 14, color: '#555', textAlign: 'center', paddingVertical: 8 },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
   modalCard: {
+    flexGrow: 0,
     backgroundColor: '#fff',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 24,
-    gap: 12,
   },
+  modalContent: { padding: 24, gap: 12 },
   modalTitle: { fontSize: 18, fontWeight: '700', color: '#1a3a1a' },
   modalBody: { fontSize: 14, color: '#555' },
   textInput: {
@@ -829,15 +889,15 @@ const styles = StyleSheet.create({
     minHeight: 100,
   },
   modalActions: { flexDirection: 'row', gap: 12 },
-  modalBtn: { flex: 1, borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
+  modalBtn: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
   cancelBtn: { backgroundColor: '#f0f4f0' },
   cancelBtnText: { color: '#555', fontSize: 15, fontWeight: '600' },
   submitBtn: { backgroundColor: '#DC2626' },
   submitBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
   noteItem: { borderBottomWidth: 1, borderBottomColor: '#f0f4f0', paddingBottom: 8, gap: 2 },
-  noteAuthor: { fontSize: 11, color: '#888', fontFamily: 'monospace' },
+  noteAuthor: { fontSize: 11, color: '#555', fontFamily: 'monospace' },
   noteContent: { fontSize: 13, color: '#1a3a1a' },
-  noteDate: { fontSize: 11, color: '#aaa' },
+  noteDate: { fontSize: 11, color: '#555' },
   noteInputRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 8 },
   noteInput: {
     flex: 1,
@@ -852,6 +912,9 @@ const styles = StyleSheet.create({
   noteSubmitBtn: {
     backgroundColor: '#2d6a2d',
     borderRadius: 8,
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 12,
     alignItems: 'center',
