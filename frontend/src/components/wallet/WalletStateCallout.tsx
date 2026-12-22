@@ -11,10 +11,17 @@ import {
  * Renders a distinct, actionable panel for every non-happy wallet state so a
  * blocked connection never looks like a dead button. One primary action per
  * state (install / unlock / retry / switch network).
+ *
+ * For the `wrong-network` state, pass both `walletNetwork` (what the wallet
+ * reports) and `expectedNetwork` (what the app requires) so the copy names both
+ * networks, making the action unambiguous.
  */
 export interface WalletStateCalloutProps {
   state: WalletState;
+  /** Network the app requires (e.g. "TESTNET"). */
   expectedNetwork?: string;
+  /** Network the wallet is currently on (e.g. "PUBLIC"). Used in mismatch copy. */
+  walletNetwork?: string;
   onAction: (action: WalletAction) => void;
   /** Disable the CTA while an action is running. */
   busy?: boolean;
@@ -24,6 +31,7 @@ export interface WalletStateCalloutProps {
 export function WalletStateCallout({
   state,
   expectedNetwork,
+  walletNetwork,
   onAction,
   busy = false,
   className,
@@ -53,6 +61,14 @@ export function WalletStateCallout({
     >
       <p className="text-sm font-semibold text-text-primary">{view.title}</p>
       {view.body && <p className="text-sm text-text-secondary">{view.body}</p>}
+      {state === "wrong-network" && walletNetwork && expectedNetwork && (
+        <p className="text-xs text-text-secondary">
+          Your wallet is on{" "}
+          <span className="font-semibold">{walletNetwork}</span>. This app
+          requires{" "}
+          <span className="font-semibold">{expectedNetwork}</span>.
+        </p>
+      )}
       {view.ctaLabel && view.action && (
         <div className="mt-1 flex items-center gap-3">
           <button

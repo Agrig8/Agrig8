@@ -1,0 +1,86 @@
+{
+  "_comment": "Shared parity fixtures consumed by both frontend and backend schema tests. Each entry documents whether the payload should be accepted (valid=true) or rejected (valid=false) by createTradeInputSchema.",
+  "createTrade": {
+    "valid": [
+      {
+        "label": "minimal valid payload",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "10.0000000",
+          "buyerLossBps": 5000,
+          "sellerLossBps": 5000
+        }
+      },
+      {
+        "label": "loss ratio boundary — buyer 0 seller 10000",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "1.0",
+          "buyerLossBps": 0,
+          "sellerLossBps": 10000
+        }
+      },
+      {
+        "label": "loss ratio boundary — buyer 10000 seller 0",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "1.0",
+          "buyerLossBps": 10000,
+          "sellerLossBps": 0
+        }
+      },
+      {
+        "label": "7-decimal amount precision",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "0.0000001"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "label": "loss ratio sum not 10000",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "10.0",
+          "buyerLossBps": 3000,
+          "sellerLossBps": 3000
+        },
+        "errorPath": "buyerLossBps"
+      },
+      {
+        "label": "loss ratio exceeds max",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "10.0",
+          "buyerLossBps": 10001,
+          "sellerLossBps": 0
+        },
+        "errorPath": "buyerLossBps"
+      },
+      {
+        "label": "amount with more than 7 decimal places",
+        "payload": {
+          "sellerAddress": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN",
+          "amountUsdc": "1.00000001"
+        },
+        "errorPath": "amountUsdc"
+      },
+      {
+        "label": "invalid Stellar address",
+        "payload": {
+          "sellerAddress": "NOTAVALIDKEY",
+          "amountUsdc": "10.0"
+        },
+        "errorPath": "sellerAddress"
+      },
+      {
+        "label": "missing sellerAddress",
+        "payload": {
+          "amountUsdc": "10.0"
+        },
+        "errorPath": "sellerAddress"
+      }
+    ]
+  }
+}

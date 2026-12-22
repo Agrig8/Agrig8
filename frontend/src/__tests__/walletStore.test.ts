@@ -215,7 +215,80 @@ describe('Wallet Store', () => {
     });
   });
 
-  // ─── persistence (Zustand persist middleware) ─────────────────────────────
+  // ─── tryReconnect ─────────────────────────────────────────────────────────
+
+  describe('tryReconnect', () => {
+    const LIVE_KEY = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN';
+
+    it('restores connected state when persisted identity matches live provider', () => {
+      useWalletStore.setState({
+        lastConnectedKey: LIVE_KEY,
+        lastConnectedNetwork: 'TESTNET',
+        isConnected: false,
+      });
+
+      useWalletStore.getState().tryReconnect(LIVE_KEY, 'TESTNET');
+
+      const state = useWalletStore.getState();
+      expect(state.isConnected).toBe(true);
+      expect(state.publicKey).toBe(LIVE_KEY);
+    });
+
+    it('leaves store disconnected when live address differs (stale session)', () => {
+      useWalletStore.setState({
+        lastConnectedKey: LIVE_KEY,
+        lastConnectedNetwork: 'TESTNET',
+        isConnected: false,
+      });
+
+      useWalletStore.getState().tryReconnect('GDIFFERENTKEY123', 'TESTNET');
+
+      const state = useWalletStore.getState();
+      expect(state.isConnected).toBe(false);
+      expect(state.publicKey).toBeNull();
+    });
+
+    it('leaves store disconnected when network mismatches (stale session)', () => {
+      useWalletStore.setState({
+        lastConnectedKey: LIVE_KEY,
+        lastConnectedNetwork: 'TESTNET',
+        isConnected: false,
+      });
+
+      useWalletStore.getState().tryReconnect(LIVE_KEY, 'PUBLIC');
+
+      const state = useWalletStore.getState();
+      expect(state.isConnected).toBe(false);
+    });
+
+    it('does nothing when nothing was persisted (empty session)', () => {
+      useWalletStore.setState({
+        lastConnectedKey: null,
+        lastConnectedNetwork: 'public',
+        isConnected: false,
+      });
+
+      useWalletStore.getState().tryReconnect(LIVE_KEY, 'TESTNET');
+
+      expect(useWalletStore.getState().isConnected).toBe(false);
+    });
+
+    it('is idempotent across rapid remounts', () => {
+      useWalletStore.setState({
+        lastConnectedKey: LIVE_KEY,
+        lastConnectedNetwork: 'TESTNET',
+        isConnected: false,
+      });
+
+      useWalletStore.getState().tryReconnect(LIVE_KEY, 'TESTNET');
+      useWalletStore.getState().tryReconnect(LIVE_KEY, 'TESTNET');
+      useWalletStore.getState().tryReconnect(LIVE_KEY, 'TESTNET');
+
+      const state = useWalletStore.getState();
+      expect(state.isConnected).toBe(true);
+      expect(state.publicKey).toBe(LIVE_KEY);
+    });
+  });
 
   describe('persistence', () => {
     it('partializes — only publicKey and network are persisted', () => {
