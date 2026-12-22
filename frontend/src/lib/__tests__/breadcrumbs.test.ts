@@ -53,8 +53,33 @@ describe("generateBreadcrumbs", () => {
     expect(crumbs[1]).toEqual({ label: "Trades", path: "/trades" });
   });
 
-  it("uses 'Dashboard' label for /dashboard", () => {
-    const crumbs = generateBreadcrumbs("/dashboard");
-    expect(crumbs[1]).toEqual({ label: "Dashboard", path: "/dashboard" });
+  it("uses 'Disputes' label for /mediator/disputes", () => {
+    const crumbs = generateBreadcrumbs("/mediator/disputes");
+    expect(crumbs[2]).toEqual({ label: "Disputes", path: "/mediator/disputes" });
+  });
+
+  it("builds trail for /mediator/disputes/[id]", () => {
+    const crumbs = generateBreadcrumbs("/mediator/disputes/abc123");
+    expect(crumbs).toHaveLength(4);
+    expect(crumbs[0]).toEqual({ label: "Home", path: "/" });
+    expect(crumbs[1]).toEqual({ label: "Mediator", path: "/mediator" });
+    expect(crumbs[2]).toEqual({ label: "Disputes", path: "/mediator/disputes" });
+    expect(crumbs[3].path).toBe("/mediator/disputes/abc123");
+  });
+
+  it("uses 'Manage' label for /vault/manage", () => {
+    const crumbs = generateBreadcrumbs("/vault/manage");
+    expect(crumbs[2]).toEqual({ label: "Manage", path: "/vault/manage" });
+  });
+
+  it("builds trail for /admin/audit", () => {
+    const crumbs = generateBreadcrumbs("/admin/audit");
+    expect(crumbs[1]).toEqual({ label: "Admin", path: "/admin" });
+    expect(crumbs[2]).toEqual({ label: "Audit History", path: "/admin/audit" });
+  });
+
+  it("builds trail for /streams/[id]", () => {
+    const crumbs = generateBreadcrumbs("/streams/stream-999");
+    expect(crumbs[1]).toEqual({ label: "Stream Management", path: "/streams" });
   });
 });

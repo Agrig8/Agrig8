@@ -13,6 +13,9 @@ validation rules now live in **one canonical schema** consumed by both sides.
 | `backend/src/schemas/domain/trade.ts` | Byte-identical mirror consumed by the backend |
 | `scripts/check-schema-parity.mjs` | CI guard — fails if the two files diverge |
 | `frontend/src/lib/domain-schemas/__tests__/parity.test.ts` | fast-check fuzz proving accept/reject parity vs an independent reference predicate (3000 runs) |
+| `backend/src/validators/trade.validators.ts` | Shared trade request validators (amounts, loss ratios, deadlines, evidence refs, display names) |
+| `backend/src/validators/dispute.validators.ts` | Shared dispute request validators (reason, category/categoryId, evidence refs, display names) |
+| `backend/src/validators/user.validators.ts` | Display-name length constants (`DISPLAY_NAME_MIN`/`MAX`) reused by trade and dispute validators |
 
 - **Backend:** `createTradeSchema` = `createTradeInputSchema` + a backend-only
   checksum-accurate `StrKey` public-key check.
