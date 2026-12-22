@@ -115,6 +115,13 @@ detections.
 
 ---
 
+## Pilot success metrics
+
+[Pilot Program Scope](../../docs/pilot-program-scope.md) sets pilot targets using the
+metrics on this page, and explains which ones to use and how to read them.
+
+---
+
 ## Cardinality Notes
 
 All labels are **low-cardinality by design** — `event` has 8 fixed values,

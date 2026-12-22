@@ -46,5 +46,5 @@ echo "  Postgres : localhost:${POSTGRES_PORT:-5432}  (db: ${POSTGRES_DB:-amana})
 echo "  Redis    : localhost:${REDIS_PORT:-6379}"
 echo ""
 echo "  Next steps:"
-echo "    cd backend  && npm run dev"
-echo "    cd frontend && npm run dev"
+echo "    cd backend  && corepack pnpm dev"
+echo "    cd frontend && corepack pnpm dev"

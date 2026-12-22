@@ -95,7 +95,7 @@ The script auto-skips tools that are not installed and summarises results in `se
 
 ## Fixing Vulnerabilities
 
-1. **npm** — Run `npm audit fix` in the affected workspace (`frontend/` or `backend/`). For breaking changes use `npm audit fix --force` and test thoroughly.
+1. **npm packages** — Run `pnpm audit --fix` in the affected stack (`frontend/` or `backend/`), then `pnpm install`. It adds overrides to `package.json`, so review them and test thoroughly.
 2. **cargo** — Update the affected crate in `Cargo.toml` and run `cargo update`.
 3. If no fix is available, open a tracking issue and add an advisory exception in `contracts/.cargo/audit.toml` with a justification comment.
 

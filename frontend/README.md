@@ -36,14 +36,15 @@ Trade history tables should use captions and scoped column or row headers so ass
 
 ### Prerequisites
 
-- Node.js 20+ / npm
+- Node.js 20+ with pnpm, through Corepack (`corepack enable`)
 - A `.env.local` file configured for the frontend environment
 
 ### Install dependencies
 
 ```bash
+corepack enable   # once per machine
 cd frontend
-npm install
+pnpm install
 ```
 
 ### Environment
@@ -57,7 +58,7 @@ cp .env.example .env.local
 ### Run in development
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
@@ -65,34 +66,34 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ### Build
 
 ```bash
-npm run build
+pnpm build
 ```
 
 ### Start production server
 
 ```bash
-npm run start
+pnpm start
 ```
 
 ### Linting
 
 ```bash
-npm run lint
+pnpm lint
 ```
 
 ### Tests
 
 ```bash
-npm test
-npm run test:coverage
-npm run test:visual
+pnpm test
+pnpm test:coverage
+pnpm test:visual
 ```
 
 ### Visual regression tests
 
 ```bash
-npm run test:visual
-npm run test:visual:update
+pnpm test:visual
+pnpm test:visual:update
 ```
 
 ## Notes

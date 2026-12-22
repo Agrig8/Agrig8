@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
+scripts/check-npm-lockfiles.sh
+
 base="${1:-}"
 if [ -z "$base" ]; then
   git rev-parse --verify -q upstream/main >/dev/null && base=upstream/main || base=origin/main
@@ -19,7 +21,7 @@ has '^frontend/'                  && cmds+=("(cd frontend && corepack pnpm lint 
 has '^backend/'                   && cmds+=("(cd backend && corepack pnpm build && corepack pnpm test)")
 has '^mobile/'                    && cmds+=("(cd mobile && corepack pnpm exec tsc --noEmit && corepack pnpm lint && corepack pnpm test)")
 has '^contracts/'                 && cmds+=("(cd contracts/amana_escrow && cargo test --locked)")
-has '^scripts/'                   && cmds+=("npm run test:scripts")
+has '^scripts/'                   && cmds+=("corepack pnpm test:scripts")
 
 echo "Base: $base"; echo "Changed files: $(grep -c . <<<"$changed" || true)"
 echo "Commands:"; printf '  %s\n' "${cmds[@]}"

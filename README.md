@@ -216,7 +216,7 @@ For the protected branch (`main`), set these required status checks:
 
 ### Phase 4: Mainnet & Scale
 
-- [ ] Public pilot program with regional agricultural cooperatives.
+- [ ] Public pilot program with regional agricultural cooperatives ([scope and success metrics](./docs/pilot-program-scope.md)).
 - [x] Implementation of a "Trust Score" reputation system.
 
 ---
@@ -254,6 +254,9 @@ Key architectural decisions are documented as ADRs in [`docs/adr/`](./docs/adr):
 - [ADR-003: Off-chain vs. On-chain Data Partitioning](./docs/adr/ADR-003-offchain-vs-onchain-data-partitioning.md)
 - [ADR-004: Idempotency and Retry Strategy](./docs/adr/ADR-004-idempotency-and-retry-strategy.md)
 - [ADR-005: Frontend State Management](./docs/adr/ADR-005-frontend-state-management.md)
+- [ADR-006: Staged Releases Tranche Model](./docs/adr/ADR-006-staged-releases-tranche-model.md)
+- [ADR-006: Vaults and Savings Goals Design](./docs/adr/ADR-006-vaults-and-savings-goals-design.md)
+- [ADR-007: Package Manager Unification](./docs/adr/ADR-007-package-manager-unification.md)
 
 ## 🔐 Security & Operations
 

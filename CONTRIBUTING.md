@@ -24,8 +24,9 @@ documentation or tests in that area before changing contract logic.
 ## Set Up Locally
 
 1. Fork the repository and clone your fork.
-2. Install dependencies for the area you are working on (for example
-   `cd backend && npm install`).
+2. This repository uses pnpm only. Run `corepack enable` once to get the pinned
+   version, then install dependencies for the area you are working on (for example
+   `cd backend && pnpm install`). Do not commit a `package-lock.json`.
 3. Copy environment examples only where documented. Never commit real
    secrets; see [`docs/secrets-policy.md`](./docs/secrets-policy.md).
 4. Run the tests for your area before you open a pull request.

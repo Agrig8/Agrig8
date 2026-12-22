@@ -41,10 +41,9 @@ jobs:
 
       - name: Generate CycloneDX SBOM
         run: |
-          npx --yes @cyclonedx/cyclonedx-npm \
-            --output-format json \
-            --output-file "sbom-${{ matrix.component }}.cdx.json" \
-            "${{ matrix.component }}/package.json"
+          npx --yes @cyclonedx/cdxgen@11 -t pnpm --no-recurse --no-install-deps \
+            -o "$PWD/sbom-${{ matrix.component }}.cdx.json" \
+            "${{ matrix.component }}"
 
       - name: Attest SBOM provenance
         uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45 # v2
@@ -85,10 +84,8 @@ jobs:
         run: |
           mkdir -p sbom-current
           for c in backend frontend mobile; do
-            npx --yes @cyclonedx/cyclonedx-npm \
-              --output-format json \
-              --output-file "sbom-current/$c.cdx.json" \
-              "$c/package.json"
+            npx --yes @cyclonedx/cdxgen@11 -t pnpm --no-recurse --no-install-deps \
+              -o "$PWD/sbom-current/$c.cdx.json" "$c"
           done
 
       - name: Fetch previous SBOM release artifacts (best-effort)

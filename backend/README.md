@@ -34,15 +34,16 @@ It handles trade orchestration, Supabase metadata, IPFS/Pinata uploads, Stellar 
 
 ### Prerequisites
 
-- Node.js 20+ / npm
+- Node.js 20+ with pnpm, through Corepack (`corepack enable`)
 - Access to required environment variables
 - Supabase database and/or Redis as required by your environment
 
 ### Install dependencies
 
 ```bash
+corepack enable   # once per machine
 cd backend
-npm install
+pnpm install
 ```
 
 ### Environment
@@ -57,25 +58,25 @@ cp .env.tracing.example .env.tracing
 ### Run in development
 
 ```bash
-npm run dev
+pnpm dev
 ```
 
 ### Build
 
 ```bash
-npm run build
+pnpm build
 ```
 
 ### Run production
 
 ```bash
-npm run start
+pnpm start
 ```
 
 ### Tests
 
 ```bash
-npm test
+pnpm test
 ```
 
 ### Admin Auth Regression Suite
@@ -87,11 +88,7 @@ wallet allowlist enforcement, token revocation, and error response shape consist
 Run it locally:
 
 ```bash
-# Using pnpm
 pnpm jest --config jest.config.js --forceExit --detectOpenHandles --testPathPatterns='admin\.auth\.ci-regression' --verbose
-
-# Using npm
-npx jest --config jest.config.js --forceExit --detectOpenHandles --testPathPatterns='admin\.auth\.ci-regression' --verbose
 ```
 
 CI runs this suite as a separate named step (`Admin auth regression suite`) so any
@@ -101,7 +98,7 @@ regression in admin authentication causes CI to fail independently of the full t
 
 - `prisma/` contains schema and seed logic for the backend database.
 - `src/` contains the Express server, routes, middleware, services, and docs.
-- `dist/` is the compiled output directory created by `npm run build`.
+- `dist/` is the compiled output directory created by `pnpm build`.
 
 ## Repository Scope
 

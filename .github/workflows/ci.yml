@@ -14,8 +14,8 @@ on:
       - "contracts/**"
       - "scripts/**"
       - "infra/**"
-      - "package-lock.json"
       - "pnpm-lock.yaml"
+      - "**/package-lock.json"
   pull_request:
     branches:
       - main
@@ -28,8 +28,8 @@ on:
       - "scripts/**"
       - "infra/**"
       - "mobile/**"
-      - "mobile/package-lock.json"
       - "pnpm-lock.yaml"
+      - "**/package-lock.json"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -56,13 +56,10 @@ jobs:
           filters: |
             frontend:
               - 'frontend/**'
-              - 'frontend/package-lock.json'
             backend:
               - 'backend/**'
-              - 'backend/package-lock.json'
             mobile:
               - 'mobile/**'
-              - 'mobile/package-lock.json'
             contracts:
               - 'contracts/**'
               - 'scripts/check-contract-deployment-safety.sh'
@@ -876,6 +873,19 @@ jobs:
             -kubernetes-version 1.29.0 \
             -summary \
             infra/k8s/*.yaml
+
+  package-manager:
+    name: Package Manager Policy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Reject npm lockfiles
+        run: ./scripts/check-npm-lockfiles.sh
+
+      - name: Check ADR-007 sections
+        run: node scripts/check-adr-sections.mjs docs/adr/ADR-007-package-manager-unification.md
 
   actionlint:
     name: Workflow Lint (actionlint)
