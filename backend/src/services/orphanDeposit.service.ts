@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../lib/db';
 import { appLogger } from '../middleware/logger';
+import { buildOrphanEvidence } from '../utils/orphanedEvidence';
 
 export interface DepositEvent {
   ledgerSeq: number;
@@ -54,7 +55,7 @@ export class OrphanDepositService {
         });
         result.orphansDetected++;
         appLogger.warn(
-          { txHash: event.txHash, depositorAddress: event.depositorAddress, amountRaw: event.amountRaw },
+          buildOrphanEvidence(event),
           'Orphaned on-chain deposit detected',
         );
       }

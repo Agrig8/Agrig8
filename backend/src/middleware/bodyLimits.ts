@@ -13,6 +13,8 @@ export const BODY_LIMIT_OVERRIDES: ReadonlyArray<{ pattern: RegExp; limit: strin
   { pattern: /^(\/api\/v1)?\/(trades\/[^/]+\/)?evidence(\/|$)/, limit: "1mb" },
   // Admin batch status updates carry many trade IDs in one request.
   { pattern: /^\/admin\/trades\/batch(\/|$)/, limit: "1mb" },
+  // Bulk trade-template creation carries an array of template payloads.
+  { pattern: /^(\/api\/v1)?\/trade-templates\/bulk(\/|$)/, limit: "1mb" },
 ];
 
 type VerifyFn = (req: Request, res: Response, buf: Buffer, encoding: string) => void;

@@ -6,6 +6,125 @@ import { authMiddleware } from "../middleware/auth.middleware";
 import { validateRequest } from "../middleware/validateRequest";
 import { AuthRequest } from "../services/auth.service";
 
+export type ContributionNotificationOutcome = "success" | "failure";
+
+export interface ContributionNotificationInput {
+  userAddress: string;
+  outcome: ContributionNotificationOutcome;
+  goalId: string | number;
+  goalName?: string | null;
+  amount?: string | number | null;
+  reason?: string | null;
+  periodKey?: string | null;
+}
+
+const CONTRIBUTION_NOTIFICATION_TYPE = "SAVINGS_CONTRIBUTION";
+
+/**
+ * Maps a contribution outcome to the preference key used by
+ * notifications.preferences.routes.ts. Unknown/missing preferences default to
+ * enabled so users are not silently dropped from outcome notifications.
+ */
+function preferenceKeyForOutcome(outcome: ContributionNotificationOutcome): string {
+  return outcome === "success"
+    ? "savingsContributionSuccess"
+    : "savingsContributionFailure";
+}
+
+type PreferenceReader = {
+  findUnique?: (args: { where: Record<string, unknown> }) => Promise<Record<string, unknown> | null>;
+  findFirst?: (args: { where: Record<string, unknown> }) => Promise<Record<string, unknown> | null>;
+};
+
+async function isOutcomeEnabled(
+  prisma: PrismaClient,
+  userAddress: string,
+  outcome: ContributionNotificationOutcome,
+): Promise<boolean> {
+  const delegate = (prisma as unknown as Record<string, unknown>).notificationPreference as
+    | PreferenceReader
+    | undefined;
+
+  if (!delegate) return true;
+
+  try {
+    const record =
+      (await delegate.findUnique?.({ where: { userAddress } })) ??
+      (await delegate.findFirst?.({ where: { userAddress } })) ??
+      null;
+
+    if (!record) return true;
+
+    const key = preferenceKeyForOutcome(outcome);
+    const value = record[key];
+    if (typeof value === "boolean") return value;
+
+    // Support nested preference shapes, e.g. { savings: { contributionSuccess: false } }
+    const nested = record.savings as Record<string, unknown> | undefined;
+    if (nested && typeof nested === "object") {
+      const nestedKey = outcome === "success" ? "contributionSuccess" : "contributionFailure";
+      const nestedValue = nested[nestedKey];
+      if (typeof nestedValue === "boolean") return nestedValue;
+    }
+
+    return true;
+  } catch {
+    // Preference lookup failures must never block critical outcome notifications.
+    return true;
+  }
+}
+
+/**
+ * Emits an in-app notification for a recurring savings contribution outcome,
+ * honoring the user's notification preferences. Safe to call from workers and
+ * services; never throws.
+ */
+export async function emitContributionNotification(
+  prisma: PrismaClient,
+  input: ContributionNotificationInput,
+): Promise<boolean> {
+  try {
+    const enabled = await isOutcomeEnabled(prisma, input.userAddress, input.outcome);
+    if (!enabled) return false;
+
+    const goalLabel = input.goalName?.trim() || `Goal #${input.goalId}`;
+    const amountLabel =
+      input.amount !== null && input.amount !== undefined ? String(input.amount) : null;
+
+    const title =
+      input.outcome === "success"
+        ? "Recurring contribution completed"
+        : "Recurring contribution failed";
+
+    const message =
+      input.outcome === "success"
+        ? `Your recurring contribution${amountLabel ? ` of ${amountLabel}` : ""} to ${goalLabel} was completed.`
+        : `Your recurring contribution to ${goalLabel} failed${input.reason ? `: ${input.reason}` : "."}`;
+
+    await prisma.inAppNotification.create({
+      data: {
+        userAddress: input.userAddress,
+        title,
+        message,
+        type: CONTRIBUTION_NOTIFICATION_TYPE,
+        isRead: false,
+        metadata: {
+          outcome: input.outcome,
+          goalId: input.goalId,
+          goalName: input.goalName ?? null,
+          amount: input.amount ?? null,
+          reason: input.reason ?? null,
+          periodKey: input.periodKey ?? null,
+        },
+      },
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const listNotificationsQuerySchema = z.object({
   unreadOnly: z.coerce.boolean().default(false),
   page: z.coerce.number().int().positive().default(1),
@@ -171,6 +290,14 @@ export function createNotificationsRouter(prisma: PrismaClient = defaultPrisma) 
       }
     },
   );
+
+  // Expose a helper bound to this router's prisma client so workers/services
+  // can emit contribution outcome notifications without re-instantiating.
+  router.locals = {
+    ...(router.locals ?? {}),
+    emitContributionNotification: (input: ContributionNotificationInput) =>
+      emitContributionNotification(prisma, input),
+  };
 
   return router;
 }

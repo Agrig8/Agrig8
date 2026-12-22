@@ -246,6 +246,21 @@ export const envSchema = z.object({
     .default('true')
     .transform((value: 'true' | 'false') => value === 'true'),
   PII_SCANNER_SAMPLE_SIZE: z.coerce.number().int().positive().default(2000),
+
+  // Pluggable fraud-signal provider (#308). The provider name is resolved
+  // against the provider registry at boot; unknown names fail validation in
+  // envValidator.ts. Defaults to the built-in no-op provider so existing
+  // behaviour is unchanged unless a deployment opts in.
+  FRAUD_SIGNAL_PROVIDER: z.string().min(1).default('noop'),
+  // Wall-clock budget (ms) for a single provider evaluation. Bounded so a slow
+  // external provider cannot stall trade creation.
+  FRAUD_SIGNAL_PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(1500),
+  // Feature-flag gate for provider evaluation. When disabled, the default
+  // no-op provider is used regardless of FRAUD_SIGNAL_PROVIDER.
+  FRAUD_SIGNAL_PROVIDER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value: 'true' | 'false') => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

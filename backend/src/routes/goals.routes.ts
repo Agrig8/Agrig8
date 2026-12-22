@@ -5,6 +5,12 @@ import { AuthRequest } from "../services/auth.service";
 import { appLogger } from "../middleware/logger";
 import { prisma } from "../lib/db";
 import { AppError, ErrorCode } from "../errors/errorCodes";
+import { validateRequest } from "../middleware/validateRequest";
+import {
+    createRecurrenceSchema,
+    updateRecurrenceSchema,
+    recurrenceGoalIdSchema,
+} from "../schemas/savingsRecurrence.schema";
 
 export function createGoalsRouter(): Router {
     const router = Router();
@@ -97,6 +103,116 @@ export function createGoalsRouter(): Router {
                 res.status(200).json(page);
             } catch (error) {
                 appLogger.error({ error }, "Failed to fetch goal contributions");
+                next(error);
+            }
+        }
+    );
+
+    /**
+     * POST /goals/:id/recurrence
+     *
+     * Creates (or replaces) the recurring auto-contribution schedule for a goal.
+     * Only accessible by the goal owner.
+     */
+    router.post(
+        "/:id/recurrence",
+        authMiddleware,
+        validateRequest({ params: recurrenceGoalIdSchema, body: createRecurrenceSchema }),
+        async (req: AuthRequest, res: Response, next: NextFunction) => {
+            try {
+                if (!req.user?.walletAddress) {
+                    return next(new AppError(ErrorCode.AUTH_ERROR, "Unauthorized", 401));
+                }
+
+                const goalId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+                const recurrence = await savingsService.upsertGoalRecurrence(
+                    goalId,
+                    req.user.walletAddress,
+                    req.body
+                );
+
+                appLogger.info(
+                    { goalId, walletAddress: req.user.walletAddress, recurrenceId: recurrence.id },
+                    "Goal recurrence created"
+                );
+
+                res.status(201).json(recurrence);
+            } catch (error) {
+                appLogger.error({ error }, "Failed to create goal recurrence");
+                next(error);
+            }
+        }
+    );
+
+    /**
+     * PATCH /goals/:id/recurrence
+     *
+     * Updates the recurring auto-contribution schedule for a goal
+     * (interval, amount, next-run-at, active flag).
+     */
+    router.patch(
+        "/:id/recurrence",
+        authMiddleware,
+        validateRequest({ params: recurrenceGoalIdSchema, body: updateRecurrenceSchema }),
+        async (req: AuthRequest, res: Response, next: NextFunction) => {
+            try {
+                if (!req.user?.walletAddress) {
+                    return next(new AppError(ErrorCode.AUTH_ERROR, "Unauthorized", 401));
+                }
+
+                const goalId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+                const recurrence = await savingsService.updateGoalRecurrence(
+                    goalId,
+                    req.user.walletAddress,
+                    req.body
+                );
+
+                appLogger.info(
+                    { goalId, walletAddress: req.user.walletAddress, recurrenceId: recurrence.id },
+                    "Goal recurrence updated"
+                );
+
+                res.status(200).json(recurrence);
+            } catch (error) {
+                appLogger.error({ error }, "Failed to update goal recurrence");
+                next(error);
+            }
+        }
+    );
+
+    /**
+     * DELETE /goals/:id/recurrence
+     *
+     * Disables the recurring auto-contribution schedule for a goal.
+     * The recurrence record is retained (active=false) for auditability.
+     */
+    router.delete(
+        "/:id/recurrence",
+        authMiddleware,
+        validateRequest({ params: recurrenceGoalIdSchema }),
+        async (req: AuthRequest, res: Response, next: NextFunction) => {
+            try {
+                if (!req.user?.walletAddress) {
+                    return next(new AppError(ErrorCode.AUTH_ERROR, "Unauthorized", 401));
+                }
+
+                const goalId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+                const recurrence = await savingsService.disableGoalRecurrence(
+                    goalId,
+                    req.user.walletAddress
+                );
+
+                appLogger.info(
+                    { goalId, walletAddress: req.user.walletAddress, recurrenceId: recurrence.id },
+                    "Goal recurrence disabled"
+                );
+
+                res.status(200).json(recurrence);
+            } catch (error) {
+                appLogger.error({ error }, "Failed to disable goal recurrence");
                 next(error);
             }
         }

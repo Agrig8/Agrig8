@@ -2,6 +2,8 @@ import { PrismaClient } from "@prisma/client";
 import { NextFunction, Response, Router } from "express";
 import { prisma as defaultPrisma } from "../lib/db";
 import { authMiddleware } from "../middleware/auth.middleware";
+import { bodyLimits } from "../middleware/bodyLimits";
+import { idempotency } from "../middleware/idempotency";
 import { validateRequest } from "../middleware/validateRequest";
 import { AuthRequest } from "../services/auth.service";
 import {
@@ -10,6 +12,7 @@ import {
   TradeTemplateService,
 } from "../services/trade.template.service";
 import {
+  bulkCreateTradeTemplatesSchema,
   createTradeTemplateSchema,
   templateIdParamSchema,
 } from "../schemas/trade.template.schemas";
@@ -37,6 +40,34 @@ export function createTradeTemplateRouter(prisma: PrismaClient = defaultPrisma) 
       try {
         const template = await templates.save(userAddress, req.body);
         res.status(201).json({ template });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  router.post(
+    "/templates/bulk",
+    authMiddleware,
+    idempotency,
+    bodyLimits.bulk,
+    validateRequest({ body: bulkCreateTradeTemplatesSchema }),
+    async (req: AuthRequest, res: Response, next: NextFunction) => {
+      const userAddress = caller(req, res);
+      if (!userAddress) return;
+      try {
+        const results = await templates.bulkCreate(userAddress, req.body.templates);
+        const createdCount = results.filter((item) => item.status === "created").length;
+        const failedCount = results.length - createdCount;
+        const status = createdCount === 0 ? 422 : failedCount > 0 ? 207 : 201;
+        res.status(status).json({
+          results,
+          summary: {
+            total: results.length,
+            created: createdCount,
+            failed: failedCount,
+          },
+        });
       } catch (error) {
         next(error);
       }
