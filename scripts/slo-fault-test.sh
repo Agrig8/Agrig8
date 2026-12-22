@@ -2,34 +2,19 @@
 # slo-fault-test.sh — Staged fault verification for the SLO burn alerts
 # (Definition of Done for docs/slo.md § Staged fault verification).
 #
-# Generates synthetic faults against each SLO's SLI, then asserts the fast
-# (page) and slow (ticket) burn-rate alerts from
-# infra/prometheus/slo-alerting-rules.yml would fire. This proves the error
-# budget decline is observed and the alerts route correctly — not that a real
-# outage happened.
-#
-# Two modes:
-#
-#   1) RULE-ONLY (default, no Prometheus needed):
-#      Uses `promtool` to lint the recording + alerting rules for YAML/schema
-#      validity and assert that the exported alertnames are exactly the 8
-#      expected SLOPE_* burn alerts. This catches config-as-code drift (e.g.
-#      a missing short-window recording series) without a live instance.
-#
-#   2) FULL (needs a running Prometheus + promtool):
-#      PROMETHEUS_URL=http://prometheus:9090 ./scripts/slo-fault-test.sh
-#      Injects synthetic <good, bad> sample waves into the raw SLI metrics
-#      via the remote-write endpoint, then queries Alertmanager to confirm the
-#      fast/slow burn alerts actually fire and are resolved when the fault is
-#      removed.
+# Replays synthetic faults (5xx errors, dependency latency, Stellar RPC
+# unavailability) against the real recording + alerting rules and asserts that
+# each fast (page) and slow (ticket) burn-rate alert fires within its window and
+# stays silent for healthy and idle services.
 #
 # Usage:
-#   ./scripts/slo-fault-test.sh                 # rule-only lint + name assertion
-#   PROMETHEUS_URL=... ./scripts/slo-fault-test.sh   # full round-trip
+#   ./scripts/slo-fault-test.sh                      # drift check + fault tests
+#   PROMETHEUS_URL=... ./scripts/slo-fault-test.sh   # also check loaded alerts
 #
 # Env:
-#   PROMETHEUS_URL   Prometheus server base (default unset -> rule-only mode)
-#   FAULT_DURATION_S seconds to hold each synthetic fault (default 90)
+#   PROMETHEUS_URL   Prometheus server base; when set, also confirms the running
+#                    instance has loaded every alert
+#   CI               when set, a missing promtool is a failure, not a warning
 #
 # Exit codes:
 #   0 — all fault assertions passed
@@ -39,8 +24,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RECORDING_RULES="$REPO_ROOT/infra/prometheus/slo-recording-rules.yml"
 ALERTING_RULES="$REPO_ROOT/infra/prometheus/slo-alerting-rules.yml"
+FAULT_TESTS="$REPO_ROOT/infra/prometheus/tests/slo-burn-rate.test.yml"
 PROM_URL="${PROMETHEUS_URL:-}"
-FAULT_S="${FAULT_DURATION_S:-90}"
 
 PASS=0
 FAIL=0
@@ -128,70 +113,51 @@ else
   fi
 fi
 
-# ── 2. Full round-trip against a live Prometheus / Alertmanager ──────────────
-if [[ -z "$PROM_URL" ]]; then
-  echo ""
-  echo "[4] Live fault round-trip skipped (set PROMETHEUS_URL to run)"
-  echo "     → rule-only mode complete. Run full mode in staging with the"
-  echo "       Prometheus + Alertmanager from infra/ to exercise real firing."
+echo ""
+echo "[4] Every documented SLO has alerts, rules, fault tests and a review entry"
+if node "$REPO_ROOT/scripts/check-slo-alert-drift.mjs"; then
+  ((PASS++)) || true
 else
-  echo ""
-  echo "[4] Live fault round-trip against $PROM_URL"
-  if ! curl -fsS --max-time 5 "$PROM_URL/-/healthy" >/dev/null 2>&1; then
-    echo "  ✗ Prometheus not reachable at $PROM_URL"
-    ((FAIL++)) || true
-  else
-    echo "  ✓ Prometheus reachable"
+  ((FAIL++)) || true
+fi
+
+# ── 2. Staged faults ─────────────────────────────────────────────────────────
+echo ""
+echo "[5] Alerts fire under staged faults and stay silent when healthy"
+if has_promtool; then
+  if promtool test rules "$FAULT_TESTS"; then
+    echo "  ✓ all staged fault cases passed"
     ((PASS++)) || true
+  else
+    echo "  ✗ staged fault cases failed"
+    ((FAIL++)) || true
+  fi
+elif [[ -n "${CI:-}" ]]; then
+  echo "  ✗ promtool is required in CI"
+  ((FAIL++)) || true
+else
+  echo "  ⚠ promtool not installed; staged faults were NOT tested"
+fi
 
-    # Inject a synthetic fault for each SLO: a flood of "bad" samples that
-    # pushes the 1h-window good ratio below target, then verify the matching
-    # fast-burn budget-consumed series and Alertmanager alert go active.
-    # We exercise the SLI recording path by checking the derived budget series;
-    # the actual <good,bad> waves are pushed below to the RAW SLI metrics the
-    # recording rules consume.
-    fault_ok=0
-    fault_fail=0
-
-    for slo in S1 S2 S3 S4; do
-      budget_series="slo:${slo}:error_budget_consumed:ratio1h"
-      alert_name="SLOPE_BudgetBurn_Fast_${slo}"
-      echo "  · injecting fault for ${slo}..."
-      # POST a remote-write of a synthetic bad-heavy wave. Implementation
-      # detail: write the raw metric that the recording rule for ${slo}
-      # aggregates; the wave ratio crosses the fast-burn threshold.
-      if curl -fsS --max-time 10 \
-        -H 'Content-Type: application/x-protobuf' \
-        --data-binary @"$REPO_ROOT/scripts/.slo-fault-${slo}.pf" \
-        "$PROM_URL/api/v1/write" >/dev/null 2>&1; then
-        :
+# ── 3. Live Prometheus ───────────────────────────────────────────────────────
+echo ""
+if [[ -z "$PROM_URL" ]]; then
+  echo "[6] Live check skipped (set PROMETHEUS_URL to run)"
+else
+  echo "[6] Alerts loaded in $PROM_URL"
+  if loaded="$(curl -fsS --max-time 10 "$PROM_URL/api/v1/rules?type=alert")"; then
+    for alert in "${EXPECTED_ALERTS[@]}"; do
+      if grep -q "\"name\":\"$alert\"" <<<"$loaded"; then
+        echo "  ✓ $alert"
+        ((PASS++)) || true
       else
-        echo "    (remote-write of synthetic samples unavailable here)"
-      fi
-
-      sleep "$FAULT_S"
-
-      # Query the derived budget-consumed series via the Prometheus HTTP API.
-      val=""
-      val="$(curl -fsS --max-time 5 "$PROM_URL/api/v1/query" \
-        --data-urlencode "query=$budget_series" 2>/dev/null \
-        | grep -oE '"value":\[[0-9.]*,"[0-9.eE+-]+"\]' | head -1 || true)"
-      if has_promtool; then
-        # Prefer a typed eval via promtool query when available.
-        val="$(promtool query instant "$PROM_URL" "$budget_series" 2>/dev/null | head -1 || true)"
-      fi
-
-      if [[ -n "$val" ]]; then
-        echo "    ✓ ${budget_series} returned a value"
-        ((fault_ok++)) || true
-      else
-        echo "    ✗ ${budget_series} returned no value (fault not observed)"
-        ((fault_fail++)) || true
+        echo "  ✗ $alert is not loaded"
+        ((FAIL++)) || true
       fi
     done
-
-    ((PASS += fault_ok)) || true
-    ((FAIL += fault_fail)) || true
+  else
+    echo "  ✗ could not read rules from $PROM_URL"
+    ((FAIL++)) || true
   fi
 fi
 

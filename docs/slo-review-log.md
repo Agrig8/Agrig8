@@ -64,3 +64,19 @@ Open actions:
         (expected ~2026-09-28, one month after tracking start).
   - [ ] Run the live Prometheus fault round-trip in staging once deployed
         (`PROMETHEUS_URL=... ./scripts/slo-fault-test.sh`).
+
+## 2026-12-22 — Burn-rate alert audit (issue #354)
+
+Change record for owner sign-off at the next monthly review; no review meeting
+was held. Applies to S1, S2, S3 and S4.
+
+- **Fast-burn threshold: 1200× → 14.4×.** Burn rate cannot exceed `1 / budget`
+  (S1 1000×, S3 200×, S2 and S4 20×), so none of the four page alerts could ever
+  fire. The slow-burn threshold stays at 9.3×.
+- **S3 metric name:** the rules read `amana_trades_total`, but the backend emits
+  `innov8_trades_total`. S3 had no data.
+- **1h and 6h ratios:** no longer clamp the denominator, which misreported burn
+  below one request per second and showed idle services as burning.
+- **Fault tests:** every alert now has a firing case and a silent case.
+- Open actions:
+  - [ ] S1–S4 owners sign off on the 14.4× fast-burn threshold.
