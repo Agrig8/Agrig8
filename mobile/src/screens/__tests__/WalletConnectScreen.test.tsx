@@ -1,5 +1,5 @@
 /* eslint-disable no-undef, @typescript-eslint/no-explicit-any */
-import { Alert } from 'react-native';
+import { Alert, TouchableOpacity } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import WalletConnectScreen from '../WalletConnectScreen';
 import { authApi } from '../../api/auth';
@@ -13,11 +13,20 @@ jest.mock('../../api/auth', () => ({
 
 const mockSetWalletAddress = jest.fn();
 const mockSetToken = jest.fn();
+let mockDisconnectReason: string | null = null;
 jest.mock('../../stores/authStore', () => ({
   useAuthStore: () => ({
     setWalletAddress: mockSetWalletAddress,
     setToken: mockSetToken,
+    disconnectReason: mockDisconnectReason,
+    clearDisconnectReason: jest.fn(),
   }),
+}));
+
+const mockGetAppNetwork = jest.fn();
+jest.mock('../../config/stellarNetwork', () => ({
+  ...jest.requireActual('../../config/stellarNetwork'),
+  getAppNetwork: () => mockGetAppNetwork(),
 }));
 
 const VALID_ADDRESS = 'G' + 'A'.repeat(55);
@@ -34,6 +43,8 @@ beforeEach(() => {
   });
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   mockSetToken.mockResolvedValue(undefined);
+  mockGetAppNetwork.mockReturnValue('testnet');
+  mockDisconnectReason = null;
 });
 
 function renderScreen() {
@@ -41,6 +52,7 @@ function renderScreen() {
 }
 
 async function connectWith(screen: ReturnType<typeof renderScreen>, address?: string) {
+  fireEvent.press(screen.getByText('Testnet'));
   fireEvent.press(screen.getByText('Connect Wallet'));
   expect(Alert.prompt).toHaveBeenCalled();
   await act(async () => {
@@ -59,6 +71,7 @@ describe('WalletConnectScreen', () => {
 
   it('shows a spinner while the prompt is open', () => {
     const screen = renderScreen();
+    fireEvent.press(screen.getByText('Testnet'));
     fireEvent.press(screen.getByText('Connect Wallet'));
     expect(screen.queryByText('Connect Wallet')).toBeNull();
   });
@@ -122,7 +135,76 @@ describe('WalletConnectScreen', () => {
       throw new Error('prompt unsupported');
     });
     const screen = renderScreen();
+    fireEvent.press(screen.getByText('Testnet'));
     fireEvent.press(screen.getByText('Connect Wallet'));
     expect(screen.getByText('Connect Wallet')).toBeTruthy();
+  });
+});
+
+describe('WalletConnectScreen network check (issue #341)', () => {
+  it.each([
+    ['testnet', 'Public', 'The app is on testnet, but your wallet is on public.'],
+    ['public', 'Testnet', 'The app is on public, but your wallet is on testnet.'],
+  ])('blocks a wallet on the wrong network (app on %s)', (app, choice, message) => {
+    mockGetAppNetwork.mockReturnValue(app);
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText(choice));
+    expect(screen.getByText(message, { exact: false })).toBeTruthy();
+
+    fireEvent.press(screen.getByText('Connect Wallet'));
+    expect(Alert.prompt).not.toHaveBeenCalled();
+    expect(authApi.generateChallenge).not.toHaveBeenCalled();
+  });
+
+  it('asks for the network before connecting', () => {
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText('Connect Wallet'));
+    expect(screen.getByText('Choose the network your wallet is on first.')).toBeTruthy();
+    expect(Alert.prompt).not.toHaveBeenCalled();
+  });
+
+  it('clears the message once the networks match', () => {
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText('Public'));
+    fireEvent.press(screen.getByText('Testnet'));
+    expect(screen.queryByTestId('wallet-network-problem')).toBeNull();
+    fireEvent.press(screen.getByText('Connect Wallet'));
+    expect(Alert.prompt).toHaveBeenCalled();
+  });
+
+  it('does not connect when the app has no valid network', () => {
+    mockGetAppNetwork.mockReturnValue(null);
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText('Testnet'));
+    fireEvent.press(screen.getByText('Connect Wallet'));
+    expect(screen.getByTestId('wallet-network-problem')).toBeTruthy();
+    expect(Alert.prompt).not.toHaveBeenCalled();
+  });
+
+  it('explains an expired session and still lets the user connect', () => {
+    mockDisconnectReason = 'expired';
+    const screen = renderScreen();
+    expect(
+      screen.getByText('Your session expired. Reconnect your wallet to continue.'),
+    ).toBeTruthy();
+    expect(screen.getByText('Connect Wallet')).toBeTruthy();
+  });
+});
+
+describe('WalletConnectScreen accessibility (issue #345)', () => {
+  it('labels every control and orders them as they appear', () => {
+    const screen = renderScreen();
+    expect(screen.getByLabelText('Which network is your wallet on?')).toBeTruthy();
+    const labels = screen
+      .UNSAFE_getAllByType(TouchableOpacity)
+      .map((control) => control.props.accessibilityLabel);
+    expect(labels).toEqual(['Testnet', 'Public', 'Connect Wallet']);
+  });
+
+  it('exposes which network is chosen', () => {
+    const screen = renderScreen();
+    fireEvent.press(screen.getByText('Testnet'));
+    expect(screen.getByTestId('wallet-network-testnet').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('wallet-network-public').props.accessibilityState.checked).toBe(false);
   });
 });

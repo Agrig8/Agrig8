@@ -19,6 +19,7 @@ import AboutScreen from '../screens/AboutScreen';
 import NotificationPreferencesScreen from '../screens/NotificationPreferencesScreen';
 import SecuritySettingsScreen from '../screens/SecuritySettingsScreen';
 import { useDeepLink } from '../hooks/useDeepLink';
+import { useAuthStore } from '../stores/authStore';
 import {
   getInitialNotificationData,
   setupNotificationListeners,
@@ -87,6 +88,7 @@ interface AppNavigatorProps {
 export function AppNavigator({ isAuthenticated, isAdmin = false }: AppNavigatorProps) {
   const { handleUrl, handleDeepLink, resumePendingDeepLink } = useDeepLink();
   const navRef = useRef<NavigationContainerRef<RootStackParamList> | null>(null);
+  const disconnectReason = useAuthStore((state) => state.disconnectReason);
   const linking = useMemo(() => makeLinking(isAuthenticated), [isAuthenticated]);
 
   // Cold start: route (or park) the URL the app was opened with.
@@ -113,6 +115,14 @@ export function AppNavigator({ isAuthenticated, isAdmin = false }: AppNavigatorP
       unsubscribe();
     };
   }, [handleDeepLink]);
+
+  // The session ended by itself: go to the connect screen, which explains why
+  // (issue #341). A normal logout has no reason and navigates on its own.
+  useEffect(() => {
+    if (!isAuthenticated && disconnectReason) {
+      navRef.current?.resetRoot({ index: 0, routes: [{ name: 'WalletConnect' }] });
+    }
+  }, [isAuthenticated, disconnectReason]);
 
   // Login-then-continue: replay a parked link once authenticated.
   useEffect(() => {

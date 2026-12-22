@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { useAuthStore } from '../stores/authStore';
 import { authApi } from '../api/auth';
+import { isUnauthorizedError } from '../api/errors';
 
 export type WalletReconnectStatus =
   | 'connected'
@@ -21,7 +22,7 @@ interface UseWalletReconnectReturn {
  * Wallet reconnect state management (issue #63).
  *
  * Monitors:
- * - auth token expiry (token cleared → expired)
+ * - auth token expiry (token cleared, or a reconnect answered with 401 → expired)
  * - network disconnects (no connectivity → disconnected)
  * - network mismatch (online but previously offline and token may be stale)
  *
@@ -29,7 +30,7 @@ interface UseWalletReconnectReturn {
  * session so the UI can show a consistent reconnect banner instead of stale state.
  */
 export function useWalletReconnect(): UseWalletReconnectReturn {
-  const { token, walletAddress, setToken, clearAuth } = useAuthStore();
+  const { token, walletAddress, setToken, clearAuth, expireSession } = useAuthStore();
   const [status, setStatus] = useState<WalletReconnectStatus>(
     token ? 'connected' : 'disconnected',
   );
@@ -81,10 +82,16 @@ export function useWalletReconnect(): UseWalletReconnectReturn {
       const { token: newToken } = await authApi.verifyChallenge(walletAddress, challenge);
       await setToken(newToken);
       setStatus('connected');
-    } catch {
+    } catch (error) {
+      if (isUnauthorizedError(error)) {
+        // Not retryable: sign out so the connect screen can explain why (#341).
+        await expireSession('expired');
+        setStatus('expired');
+        return;
+      }
       setStatus('error');
     }
-  }, [walletAddress, setToken, clearAuth]);
+  }, [walletAddress, setToken, clearAuth, expireSession]);
 
   return { status, reconnect };
 }

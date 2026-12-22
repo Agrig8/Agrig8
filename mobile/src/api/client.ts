@@ -106,6 +106,11 @@ async function handleUnauthorized(error: AxiosError): Promise<unknown> {
     return Promise.reject(error);
   }
 
+  // A 401 only says the session is over if the request sent the session (#341).
+  if (!config.headers?.Authorization) {
+    return Promise.reject(error);
+  }
+
   config._retry = true;
 
   let token: string | null = null;

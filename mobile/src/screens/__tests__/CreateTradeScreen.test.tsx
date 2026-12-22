@@ -1,5 +1,5 @@
 /* eslint-disable no-undef, @typescript-eslint/no-explicit-any */
-import { Alert } from 'react-native';
+import { Alert, TextInput, TouchableOpacity } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { Keypair } from '@stellar/stellar-sdk';
 import CreateTradeScreen from '../CreateTradeScreen';
@@ -164,5 +164,39 @@ describe('CreateTradeScreen', () => {
     fireEvent.press(screen.getByText('← Back'));
     expect(screen.getByText('Step 2: Negotiation')).toBeTruthy();
     expect(navigation.goBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('CreateTradeScreen accessibility (issue #345)', () => {
+  const labelsOf = (screen: ReturnType<typeof renderScreen>, type: typeof TextInput | typeof TouchableOpacity) =>
+    screen.UNSAFE_getAllByType(type as typeof TextInput).map((c) => c.props.accessibilityLabel);
+
+  it('labels the fields and orders them as they appear', () => {
+    const screen = renderScreen();
+    expect(labelsOf(screen, TextInput)).toEqual([
+      'Quantity',
+      'Price per unit in NGN',
+      'Seller Stellar address',
+    ]);
+  });
+
+  it('labels every button on each step', () => {
+    const screen = renderScreen();
+    const expectLabels = () =>
+      labelsOf(screen, TouchableOpacity).forEach((label) => expect(label?.trim()).toBeTruthy());
+    expectLabels();
+    fillStep1(screen);
+    fireEvent.press(screen.getByLabelText('Continue'));
+    expect(screen.getByLabelText('Delivery window in days, 1 to 90')).toBeTruthy();
+    expectLabels();
+    fireEvent.press(screen.getByLabelText('Review'));
+    expectLabels();
+  });
+
+  it('exposes which commodity is chosen', () => {
+    const screen = renderScreen();
+    fireEvent.press(screen.getByLabelText('Rice'));
+    expect(screen.getByLabelText('Rice').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByLabelText('Maize').props.accessibilityState.checked).toBe(false);
   });
 });

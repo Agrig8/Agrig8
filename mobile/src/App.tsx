@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ActivityIndicator, View, useColorScheme } from 'react-native';
 
 import { useAuthStore } from './stores/authStore';
+import { setAuthRefreshHandlers } from './api/client';
 import {
   registerForPushNotifications,
   storePushTokenOnBackend,
@@ -33,6 +34,15 @@ export default function App() {
   useEffect(() => {
     getToken().finally(() => setBootstrapped(true));
   }, [getToken]);
+
+  // When the backend rejects the session, sign out and say why (issue #341).
+  // A new session needs the wallet, so there is nothing to refresh silently.
+  useEffect(() => {
+    setAuthRefreshHandlers({
+      refresh: async () => null,
+      logout: () => useAuthStore.getState().expireSession('expired'),
+    });
+  }, []);
 
   useEffect(() => {
     if (!token) return;
