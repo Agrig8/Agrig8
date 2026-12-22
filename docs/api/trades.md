@@ -192,7 +192,98 @@ previously-issued signed export and returns:
 { "valid": true, "payloadHash": "...", "algorithm": "ed25519", "keyId": null }
 ```
 
+## Bulk create trade templates
+
+`POST /trade-templates/bulk`
+
+Creates many trade templates in a single request. Each item is validated
+independently, so one invalid template does not reject the whole batch.
+Supports `Idempotency-Key` (see [overview.md](./overview.md#idempotency)) -
+replaying the same key returns the original per-item result without creating
+duplicates.
+
+**Request body**
+
+```json
+{
+  "templates": [
+    {
+      "name": "Arabica Coffee - Grade 1",
+      "commodity": "COFFEE",
+      "originCountry": "ET",
+      "unit": "KG",
+      "quantity": "1000",
+      "priceUsdc": "4.25"
+    },
+    {
+      "name": "Arabica Coffee - Grade 1",
+      "commodity": "COFFEE",
+      "originCountry": "ET",
+      "unit": "KG",
+      "quantity": "-5",
+      "priceUsdc": "4.25"
+    }
+  ]
+}
+```
+
+- `templates` is required and must contain between `1` and `100` items
+  (the batch limit is enforced by request validation; larger batches are
+  rejected with `400`).
+- The request body is subject to the standard body size limit; oversized
+  payloads are rejected with `413`.
+
+**Response `207` (partial success)**
+
+The endpoint always returns `207 Multi-Status` when the batch itself is
+well-formed, even if every item failed. Each entry in `results` corresponds
+to the request item at the same `index`:
+
+```json
+{
+  "results": [
+    { "index": 0, "status": "created", "id": "tpl_01HZX..." },
+    {
+      "index": 1,
+      "status": "failed",
+      "errors": [
+        { "field": "quantity", "code": "VALIDATION_ERROR", "message": "quantity must be a positive decimal string" }
+      ]
+    }
+  ],
+  "summary": { "total": 2, "created": 1, "failed": 1 }
+}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `results[].index` | integer | Zero-based position of the item in the request array |
+| `results[].status` | string | `created` or `failed` |
+| `results[].id` | string | Present only when `status` is `created` |
+| `results[].errors` | array | Present only when `status` is `failed`; each entry has `field`, `code`, and `message` |
+| `summary` | object | Counts of `total`, `created`, and `failed` items |
+
+**Partial-failure semantics**
+
+- Valid items are inserted transactionally in chunks; a failure in one item
+  never rolls back items that already succeeded.
+- A duplicate template `name` is reported as a per-item failure with code
+  `CONFLICT` rather than aborting the batch.
+- Field-level error `code` values and `message` text follow the shared error
+  catalog in [errors.md](./errors.md).
+- Retrying with the same `Idempotency-Key` returns the original `207`
+  response and does not create duplicate templates.
+
+| Status | Meaning |
+|---|---|
+| `207` | Batch processed; inspect `results` for per-item outcomes |
+| `400` | Malformed request, empty batch, or batch exceeds the maximum size |
+| `401` | Missing/invalid token |
+| `413` | Request body exceeds the size limit |
+| `500` | Unexpected server error |
+
 ## Trade object fields
+=======
 
 `TradeSummary` (the shape returned by list/fetch endpoints) is intentionally
 open (`additionalProperties: true`) since fields get added as the domain

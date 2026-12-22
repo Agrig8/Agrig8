@@ -395,6 +395,73 @@ export class TracingHelper {
   }
 }
 
+/**
+ * Structured outcome of a fraud-signal provider evaluation, recorded as a
+ * span event so provider behaviour is traceable by correlation ID (#308).
+ */
+export interface FraudSignalProviderOutcomeEvent {
+  /** Correlation ID of the trade/dispute evaluation context. */
+  correlationId: string;
+  /** Name of the provider that produced the outcome. */
+  provider: string;
+  /** Whether the provider was the configured default (fallback) provider. */
+  isDefault: boolean;
+  /** Outcome status of the evaluation. */
+  status: 'ok' | 'error' | 'timeout' | 'skipped';
+  /** Number of signals returned by the provider. */
+  signalCount: number;
+  /** Reason codes returned by the provider. */
+  reasonCodes: string[];
+  /** Evaluation duration in milliseconds. */
+  durationMs: number;
+  /** Optional error message when status is 'error' or 'timeout'. */
+  errorMessage?: string;
+}
+
+/**
+ * Record a fraud-signal provider outcome as a structured span event on the
+ * active span (if any). Safe to call when no span is active.
+ */
+export function recordFraudSignalProviderOutcome(outcome: FraudSignalProviderOutcomeEvent): void {
+  const attributes: Record<string, string | number | boolean> = {
+    'fraud_signal.correlation_id': outcome.correlationId,
+    'fraud_signal.provider': outcome.provider,
+    'fraud_signal.is_default': outcome.isDefault,
+    'fraud_signal.status': outcome.status,
+    'fraud_signal.signal_count': outcome.signalCount,
+    'fraud_signal.reason_codes': outcome.reasonCodes.join(','),
+    'fraud_signal.duration_ms': outcome.durationMs,
+  };
+  if (outcome.errorMessage) {
+    attributes['fraud_signal.error_message'] = outcome.errorMessage;
+  }
+  TracingHelper.addEvent('fraud_signal.provider.evaluated', attributes);
+}
+
+/**
+ * Run a fraud-signal provider evaluation inside a dedicated span tagged with
+ * the correlation ID, recording the outcome event before the span ends.
+ */
+export async function traceFraudSignalProviderEvaluation<T>(
+  correlationId: string,
+  provider: string,
+  fn: (span: Span) => Promise<T>,
+  options?: { attributes?: Record<string, string | number | boolean> },
+): Promise<T> {
+  return TracingHelper.withSpan(
+    'fraud_signal.provider.evaluate',
+    fn,
+    {
+      kind: SpanKind.INTERNAL,
+      attributes: {
+        'fraud_signal.correlation_id': correlationId,
+        'fraud_signal.provider': provider,
+        ...(options?.attributes ?? {}),
+      },
+    },
+  );
+}
+
 // Graceful shutdown
 process.on('SIGTERM', () => {
   sdk?.shutdown().then(

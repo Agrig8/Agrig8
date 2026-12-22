@@ -10,6 +10,32 @@ export interface DeadLetterEntry {
   errorClass: string;
   errorMessage: string;
   failedAt: string;
+  /**
+   * Optional machine-readable reason the job was dead-lettered. Workers that
+   * distinguish retryable from permanent failures (e.g. the savings
+   * contribution worker) set this so operators can triage without parsing
+   * `errorMessage`.
+   */
+  failureReason?: string;
+}
+
+/**
+ * Error subclass workers can throw to signal that a failure is permanent and
+ * must not be retried. When a job fails with this error it is moved to the
+ * dead-letter queue immediately, regardless of remaining BullMQ attempts.
+ */
+export class PermanentJobFailure extends Error {
+  public readonly failureReason: string;
+
+  constructor(message: string, failureReason = 'permanent') {
+    super(message);
+    this.name = 'PermanentJobFailure';
+    this.failureReason = failureReason;
+  }
+}
+
+export function isPermanentJobFailure(error: unknown): error is PermanentJobFailure {
+  return error instanceof PermanentJobFailure;
 }
 
 const DLQ_DEPTH_ALERT_THRESHOLD = Number(process.env.DLQ_DEPTH_ALERT_THRESHOLD ?? 50);
@@ -36,7 +62,8 @@ export function attachDeadLetterQueue(worker: Worker, sourceQueueName: string): 
   worker.on('failed', async (job: Job | undefined, error: Error) => {
     if (!job) return;
     const maxAttempts = job.opts.attempts ?? 1;
-    if (job.attemptsMade < maxAttempts) return;
+    const permanent = isPermanentJobFailure(error);
+    if (!permanent && job.attemptsMade < maxAttempts) return;
 
     const dlq = getDeadLetterQueue(sourceQueueName);
     await dlq.add('dead-letter', {
@@ -47,6 +74,7 @@ export function attachDeadLetterQueue(worker: Worker, sourceQueueName: string): 
       errorClass: error.name,
       errorMessage: error.message,
       failedAt: new Date().toISOString(),
+      ...(permanent ? { failureReason: error.failureReason } : {}),
     });
 
     const depth = await dlq.count();

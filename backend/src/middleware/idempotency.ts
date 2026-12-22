@@ -100,7 +100,12 @@ export const idempotencyMiddleware = async (
     const originalSend = (res.send as any)?.bind(res);
 
     const cacheResponse = (body: any) => {
-      if (res.statusCode >= 200 && res.statusCode < 300) {
+      // Cache 2xx responses as well as 207 Multi-Status partial-success results
+      // so bulk endpoints replay the original per-item outcome on retry.
+      if (
+        (res.statusCode >= 200 && res.statusCode < 300) ||
+        res.statusCode === 207
+      ) {
         const responseData = {
           status: res.statusCode,
           body,

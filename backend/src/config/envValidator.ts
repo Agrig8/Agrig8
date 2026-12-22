@@ -1,5 +1,6 @@
 import { env } from './env';
 import { appLogger } from '../middleware/logger';
+import { getRegisteredFraudSignalProviderNames } from '../services/fraudSignal.provider';
 
 /**
  * Environment variable validation result
@@ -106,6 +107,18 @@ export class EnvValidator {
       name: 'WEBHOOK_SECRET',
       category: EnvVarCategory.OPTIONAL,
       description: 'Webhook secret for signature verification',
+    },
+    {
+      name: 'FRAUD_SIGNAL_PROVIDER',
+      category: EnvVarCategory.OPTIONAL,
+      description: 'Fraud-signal provider name (must be a registered provider)',
+      validator: (value) => {
+        const name = value.trim();
+        if (!name) {
+          return true;
+        }
+        return getRegisteredFraudSignalProviderNames().includes(name);
+      },
     },
   ];
 
@@ -217,6 +230,27 @@ export class EnvValidator {
   }
 
   /**
+   * Validate that the configured fraud-signal provider is registered.
+   * Throws when an unknown provider name is configured so startup fails fast.
+   */
+  static validateFraudSignalProvider(): void {
+    const configured = (process.env.FRAUD_SIGNAL_PROVIDER ?? '').trim();
+    if (!configured) {
+      return;
+    }
+
+    const registered = getRegisteredFraudSignalProviderNames();
+    if (!registered.includes(configured)) {
+      const errorMessage = `Unknown fraud-signal provider "${configured}". Registered providers: ${registered.join(', ')}`;
+      appLogger.error(
+        { configured, registered },
+        'Fraud-signal provider validation failed'
+      );
+      throw new Error(`Environment validation failed: ${errorMessage}`);
+    }
+  }
+
+  /**
    * Get current environment configuration summary
    */
   static getConfigSummary(): Record<string, string> {
@@ -247,6 +281,7 @@ export class EnvValidator {
 export function validateEnvironment(): void {
   try {
     EnvValidator.validateOrFail();
+    EnvValidator.validateFraudSignalProvider();
   } catch (error) {
     appLogger.error({ error }, 'Failed to validate environment at startup');
     throw error; // Re-throw to prevent app startup
