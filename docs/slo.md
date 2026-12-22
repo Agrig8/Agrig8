@@ -176,6 +176,8 @@ referenced in the monthly review.
 
 ## Related
 
+- `docs/pilot-program-scope.md` — pilot success metrics. These measure whether the pilot is
+  useful to cooperatives, not whether the system is healthy, so they are not SLOs.
 - `docs/dashboards.md` — golden signals + SLO trend panels.
 - `docs/alert-routing-policy.md` — page vs ticket routing for alerts.
 - `infra/prometheus/slo-recording-rules.yml`, `infra/prometheus/slo-alerting-rules.yml`

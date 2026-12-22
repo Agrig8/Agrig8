@@ -165,7 +165,7 @@ else
   echo ""
   echo "Next steps:"
   echo "  1. Update backend .env with CONTRACT_ID=$CONTRACT_ID"
-  echo "  2. Run backend tests: cd backend && npm test"
+  echo "  2. Run backend tests: cd backend && corepack pnpm test"
   echo "  3. Verify contract state: soroban contract read --network $NETWORK --id $CONTRACT_ID"
 fi
 

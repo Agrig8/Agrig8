@@ -5,13 +5,13 @@
 
 ## 1. What gets generated
 
-On every published GitHub Release (and on any `v*.*.*` tag push), CI generates a [CycloneDX](https://cyclonedx.org/) JSON SBOM for each release artifact using `@cyclonedx/cyclonedx-npm`:
+On every published GitHub Release (and on any `v*.*.*` tag push), CI generates a [CycloneDX](https://cyclonedx.org/) JSON SBOM for each release artifact from its `pnpm-lock.yaml`, using `@cyclonedx/cdxgen`:
 
-| Component | Manifest scanned | SBOM file |
+| Component | Lockfile scanned | SBOM file |
 |---|---|---|
-| Backend | `backend/package.json` | `sbom-backend.cdx.json` |
-| Frontend | `frontend/package.json` | `sbom-frontend.cdx.json` |
-| Mobile | `mobile/package.json` | `sbom-mobile.cdx.json` |
+| Backend | `backend/pnpm-lock.yaml` | `sbom-backend.cdx.json` |
+| Frontend | `frontend/pnpm-lock.yaml` | `sbom-frontend.cdx.json` |
+| Mobile | `mobile/pnpm-lock.yaml` | `sbom-mobile.cdx.json` |
 
 Each SBOM is uploaded as a workflow artifact (400-day retention, aligned with our support window — see §3) and attached directly to the GitHub Release page via `gh release upload`.
 
@@ -42,7 +42,7 @@ A weekly scheduled job (Mondays 06:00 UTC) regenerates SBOMs from the current `m
 You can generate an SBOM locally without waiting for CI:
 
 ```bash
-npx @cyclonedx/cyclonedx-npm --output-format json --output-file sbom-backend.cdx.json backend/package.json
+npx @cyclonedx/cdxgen@11 -t pnpm --no-recurse --no-install-deps -o "$PWD/sbom-backend.cdx.json" backend
 ```
 
 ## 6. Release provenance

@@ -6,7 +6,7 @@
 cd backend
 
 # Install all dependencies (including Jest)
-npm install
+pnpm install
 ```
 
 ## Running Tests
@@ -14,29 +14,29 @@ npm install
 ### Run All Tests
 
 ```bash
-npm test
+pnpm test
 ```
 
 ### Run Specific Test File
 
 ```bash
 # Schema formatter tests (80+ tests)
-npm test -- src/__tests__/schemas.formatter.test.ts
+pnpm test src/__tests__/schemas.formatter.test.ts
 
 # Date filter & pagination tests (60+ tests)
-npm test -- src/__tests__/dateFilter.pagination.test.ts
+pnpm test src/__tests__/dateFilter.pagination.test.ts
 ```
 
 ### Watch Mode (Re-run on Changes)
 
 ```bash
-npm test -- --watch
+pnpm test --watch
 ```
 
 ### Generate Coverage Report
 
 ```bash
-npm test -- --coverage
+pnpm test --coverage
 ```
 
 Coverage report will be available in `coverage/` directory.
@@ -131,25 +131,25 @@ System design and implementation reference
 ### Run tests with specific name
 
 ```bash
-npm test -- -t "should parse valid ISO"
+pnpm test -t "should parse valid ISO"
 ```
 
 ### Run tests matching pattern
 
 ```bash
-npm test -- --testNamePattern="formatting"
+pnpm test --testNamePattern="formatting"
 ```
 
 ### Clear test cache
 
 ```bash
-npm test -- --clearCache
+pnpm test --clearCache
 ```
 
 ### Run tests without watching
 
 ```bash
-npm test -- --run
+pnpm test --run
 ```
 
 ## Test Coverage Expectations
@@ -161,7 +161,7 @@ The project requires 70%+ coverage across all metrics:
 - Functions: 65%+
 - Branches: 60%+
 
-Run `npm test -- --coverage` to see current coverage.
+Run `pnpm test --coverage` to see current coverage.
 
 ## Troubleshooting
 
@@ -169,15 +169,15 @@ Run `npm test -- --coverage` to see current coverage.
 
 ```bash
 # Reinstall dependencies
-rm -rf node_modules package-lock.json
-npm install
+rm -rf node_modules
+pnpm install
 ```
 
 ### Tests fail with type errors
 
 ```bash
 # Ensure @types/jest is installed
-npm install --save-dev @types/jest
+pnpm add -D @types/jest
 ```
 
 ### Port already in use (if running dev server)
@@ -185,15 +185,15 @@ npm install --save-dev @types/jest
 ```bash
 # Tests run in Node environment, not in dev server
 # No ports needed for unit tests
-npm test
+pnpm test
 ```
 
 ### Module not found errors
 
 ```bash
 # Ensure all dependencies are installed
-npm install
-npm run build  # May need to build first
+pnpm install
+pnpm build  # May need to build first
 ```
 
 ## Test Examples
@@ -274,11 +274,11 @@ Typical test execution time:
 
 ## Next Steps
 
-1. **Run tests locally**: `npm test`
+1. **Run tests locally**: `pnpm test`
 2. **Review failing tests**: Check test output for details
 3. **Read documentation**: Start with `NEUROWEALTH_API_CONTRACT.md`
 4. **Add new tests**: Use existing tests as templates
-5. **Check coverage**: `npm test -- --coverage`
+5. **Check coverage**: `pnpm test --coverage`
 
 ## Support
 
