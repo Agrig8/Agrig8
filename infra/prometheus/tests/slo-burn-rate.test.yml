@@ -1,0 +1,421 @@
+# Staged fault tests for the SLO burn-rate alerts (docs/slo.md).
+#
+# Run with: promtool test rules infra/prometheus/tests/slo-burn-rate.test.yml
+#
+# Each SLO has cases just above and just below its fast (14.4x) and slow (9.3x)
+# thresholds. A fast alert must fire within its 1h window and a slow alert
+# within its 6h window.
+
+rule_files:
+  - ../slo-recording-rules.yml
+  - ../slo-alerting-rules.yml
+
+evaluation_interval: 1m
+
+tests:
+
+  - name: "S1 injected 5xx errors: 15.0x, above the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="200"}'
+        values: '0+985x200'
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+15x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts:
+          - exp_labels: { severity: page, slo: S1, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S1 API availability error budget burning fast"
+              description: "API 5xx rate would exhaust the 28-day budget in <= 2 days (15.0x)."
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S1
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S1, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S1 API availability error budget burning slowly"
+              description: "API 5xx rate would exhaust the 28-day budget in <= 3 days (15.0x)."
+
+  - name: "S1 injected 5xx errors: 14.0x, below the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="200"}'
+        values: '0+986x200'
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+14x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S1
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S1, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S1 API availability error budget burning slowly"
+              description: "API 5xx rate would exhaust the 28-day budget in <= 3 days (14.0x)."
+
+  - name: "S1 injected 5xx errors: 10.0x, above the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="200"}'
+        values: '0+990x200'
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+10x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S1
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S1, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S1 API availability error budget burning slowly"
+              description: "API 5xx rate would exhaust the 28-day budget in <= 3 days (10.0x)."
+
+  - name: "S1 injected 5xx errors: 9.0x, below the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="200"}'
+        values: '0+991x200'
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+9x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S1
+        exp_alerts: []
+
+  - name: "S2 dependency latency: 14.6x, above the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_bucket{le="1000"}'
+        values: '0+27x200'
+      - series: 'http_server_duration_milliseconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SLOPE_BudgetBurn_Fast_S2
+        exp_alerts:
+          - exp_labels: { severity: page, slo: S2, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S2 API latency error budget burning fast"
+              description: "Latency p95 would exhaust the 28-day budget in <= 2 days (14.6x)."
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S2
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S2, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S2 API latency error budget burning slowly"
+              description: "Latency p95 would exhaust the 28-day budget in <= 3 days (14.6x)."
+
+  - name: "S2 dependency latency: 14.2x, below the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_bucket{le="1000"}'
+        values: '0+29x200'
+      - series: 'http_server_duration_milliseconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S2
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S2, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S2 API latency error budget burning slowly"
+              description: "Latency p95 would exhaust the 28-day budget in <= 3 days (14.2x)."
+
+  - name: "S2 dependency latency: 9.4x, above the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_bucket{le="1000"}'
+        values: '0+53x200'
+      - series: 'http_server_duration_milliseconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S2
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S2, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S2 API latency error budget burning slowly"
+              description: "Latency p95 would exhaust the 28-day budget in <= 3 days (9.4x)."
+
+  - name: "S2 dependency latency: 9.2x, below the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_bucket{le="1000"}'
+        values: '0+54x200'
+      - series: 'http_server_duration_milliseconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S2
+        exp_alerts: []
+
+  - name: "S3 Stellar RPC unavailable, payouts not released: 16.0x, above the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'innov8_trades_total{event="released"}'
+        values: '0+92x200'
+      - series: 'innov8_trades_total{event="disputed"}'
+        values: '0+8x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SLOPE_BudgetBurn_Fast_S3
+        exp_alerts:
+          - exp_labels: { severity: page, slo: S3, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S3 payout success error budget burning fast"
+              description: "Non-released settlement rate would exhaust the 28-day budget in <= 2 days (16.0x)."
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S3
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S3, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S3 payout success error budget burning slowly"
+              description: "Non-released settlement rate would exhaust the 28-day budget in <= 3 days (16.0x)."
+
+  - name: "S3 Stellar RPC unavailable, payouts not released: 14.0x, below the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'innov8_trades_total{event="released"}'
+        values: '0+93x200'
+      - series: 'innov8_trades_total{event="disputed"}'
+        values: '0+7x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S3
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S3, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S3 payout success error budget burning slowly"
+              description: "Non-released settlement rate would exhaust the 28-day budget in <= 3 days (14.0x)."
+
+  - name: "S3 Stellar RPC unavailable, payouts not released: 10.0x, above the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'innov8_trades_total{event="released"}'
+        values: '0+95x200'
+      - series: 'innov8_trades_total{event="disputed"}'
+        values: '0+5x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S3
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S3, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S3 payout success error budget burning slowly"
+              description: "Non-released settlement rate would exhaust the 28-day budget in <= 3 days (10.0x)."
+
+  - name: "S3 Stellar RPC unavailable, payouts not released: 8.0x, below the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'innov8_trades_total{event="released"}'
+        values: '0+96x200'
+      - series: 'innov8_trades_total{event="disputed"}'
+        values: '0+4x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S3
+        exp_alerts: []
+
+  - name: "S4 Stellar RPC unavailable, event listener stalled: 14.6x, above the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'event_listener_processing_lag_seconds_bucket{le="300"}'
+        values: '0+27x200'
+      - series: 'event_listener_processing_lag_seconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SLOPE_BudgetBurn_Fast_S4
+        exp_alerts:
+          - exp_labels: { severity: page, slo: S4, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S4 event-processing lag error budget burning fast"
+              description: "Event lag p95 would exhaust the 28-day budget in <= 2 days (14.6x)."
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S4
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S4, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S4 event-processing lag error budget burning slowly"
+              description: "Event lag p95 would exhaust the 28-day budget in <= 3 days (14.6x)."
+
+  - name: "S4 Stellar RPC unavailable, event listener stalled: 14.2x, below the fast threshold"
+    interval: 1m
+    input_series:
+      - series: 'event_listener_processing_lag_seconds_bucket{le="300"}'
+        values: '0+29x200'
+      - series: 'event_listener_processing_lag_seconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S4
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S4
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S4, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S4 event-processing lag error budget burning slowly"
+              description: "Event lag p95 would exhaust the 28-day budget in <= 3 days (14.2x)."
+
+  - name: "S4 Stellar RPC unavailable, event listener stalled: 9.4x, above the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'event_listener_processing_lag_seconds_bucket{le="300"}'
+        values: '0+53x200'
+      - series: 'event_listener_processing_lag_seconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S4
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S4
+        exp_alerts:
+          - exp_labels: { severity: ticket, slo: S4, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S4 event-processing lag error budget burning slowly"
+              description: "Event lag p95 would exhaust the 28-day budget in <= 3 days (9.4x)."
+
+  - name: "S4 Stellar RPC unavailable, event listener stalled: 9.2x, below the slow threshold"
+    interval: 1m
+    input_series:
+      - series: 'event_listener_processing_lag_seconds_bucket{le="300"}'
+        values: '0+54x200'
+      - series: 'event_listener_processing_lag_seconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S4
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S4
+        exp_alerts: []
+
+  - name: "S1 total outage: every request fails and no good series exists"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+10x200'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts:
+          - exp_labels: { severity: page, slo: S1, runbook: docs/runbooks/slo-burn.md }
+            exp_annotations:
+              summary: "S1 API availability error budget burning fast"
+              description: "API 5xx rate would exhaust the 28-day budget in <= 2 days (1000.0x)."
+
+  - name: "healthy control run: no alert fires"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="200"}'
+        values: '0+1000x200'
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+0x200'
+      - series: 'http_server_duration_milliseconds_bucket{le="1000"}'
+        values: '0+1000x200'
+      - series: 'innov8_trades_total{event="released"}'
+        values: '0+100x200'
+      - series: 'innov8_trades_total{event="disputed"}'
+        values: '0+0x200'
+      - series: 'event_listener_processing_lag_seconds_bucket{le="300"}'
+        values: '0+100x200'
+      - series: 'event_listener_processing_lag_seconds_count'
+        values: '0+100x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S4
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S4
+        exp_alerts: []
+
+  - name: "idle service with no traffic: no alert fires"
+    interval: 1m
+    input_series:
+      - series: 'http_server_duration_milliseconds_count{http_status_code="200"}'
+        values: '0+0x200'
+      - series: 'http_server_duration_milliseconds_count{http_status_code="500"}'
+        values: '0+0x200'
+      - series: 'http_server_duration_milliseconds_bucket{le="1000"}'
+        values: '0+0x200'
+      - series: 'http_server_duration_milliseconds_count'
+        values: '0+0x200'
+      - series: 'innov8_trades_total{event="released"}'
+        values: '0+0x200'
+      - series: 'innov8_trades_total{event="disputed"}'
+        values: '0+0x200'
+      - series: 'event_listener_processing_lag_seconds_bucket{le="300"}'
+        values: '0+0x200'
+      - series: 'event_listener_processing_lag_seconds_count'
+        values: '0+0x200'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S1
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S2
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S3
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Fast_S4
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: SLOPE_BudgetBurn_Slow_S4
+        exp_alerts: []

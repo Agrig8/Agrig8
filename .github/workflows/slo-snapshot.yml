@@ -25,6 +25,9 @@ jobs:
       - name: Install tsx
         run: npx --yes tsx --version
 
+      - name: Check SLO alert inventory
+        run: node ../scripts/check-slo-alert-drift.mjs
+
       - name: Run SLO snapshot
         env:
           PROMETHEUS_URL: ${{ secrets.PROMETHEUS_URL }}

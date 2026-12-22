@@ -3,6 +3,10 @@
 # Converts raw instrumented metrics into SLO SLI series (good ratio + error
 # budget consumed) consumed by slo-alerting-rules.yml and the SLO dashboard.
 # Mirrors the targets in docs/slo.md — keep in sync.
+#
+# The 1h/6h ratios are deliberately not clamped: with no traffic they evaluate to
+# NaN, so an idle service neither pages nor files tickets. They count bad events
+# rather than good ones so a total outage (no good series at all) still alerts.
 
 groups:
   - name: slo_recorded_slis
@@ -21,12 +25,12 @@ groups:
       # Short-window good ratios (fed to the fast/slow burn-rate alerts).
       - record: slo:S1:good_ratio:ratio_rate1h
         expr: |
-          sum(rate(http_server_duration_milliseconds_count{http_status_code!~"5.."}[1h]))
-            / clamp_min(sum(rate(http_server_duration_milliseconds_count[1h])), 1)
+          1 - (sum(rate(http_server_duration_milliseconds_count{http_status_code=~"5.."}[1h])) or vector(0))
+            / sum(rate(http_server_duration_milliseconds_count[1h]))
       - record: slo:S1:good_ratio:ratio_rate6h
         expr: |
-          sum(rate(http_server_duration_milliseconds_count{http_status_code!~"5.."}[6h]))
-            / clamp_min(sum(rate(http_server_duration_milliseconds_count[6h])), 1)
+          1 - (sum(rate(http_server_duration_milliseconds_count{http_status_code=~"5.."}[6h])) or vector(0))
+            / sum(rate(http_server_duration_milliseconds_count[6h]))
 
       # ---------------------------------------------------------------- S2
       # API latency p95 <= 1000ms over a 28-day window.
@@ -43,11 +47,11 @@ groups:
       - record: slo:S2:good_ratio:ratio_rate1h
         expr: |
           sum(rate(http_server_duration_milliseconds_bucket{le="1000"}[1h]))
-            / clamp_min(sum(rate(http_server_duration_milliseconds_count[1h])), 1)
+            / sum(rate(http_server_duration_milliseconds_count[1h]))
       - record: slo:S2:good_ratio:ratio_rate6h
         expr: |
           sum(rate(http_server_duration_milliseconds_bucket{le="1000"}[6h]))
-            / clamp_min(sum(rate(http_server_duration_milliseconds_count[6h])), 1)
+            / sum(rate(http_server_duration_milliseconds_count[6h]))
 
       # ---------------------------------------------------------------- S3
       # Payout (release) success rate >= 99.5% over a 28-day window.
@@ -55,10 +59,10 @@ groups:
       # denominator: released + refunded + disputed.
       - record: slo:S3:good_count:sum28d
         expr: |
-          sum(increase(amana_trades_total{event="released"}[28d])) or vector(0)
+          sum(increase(innov8_trades_total{event="released"}[28d])) or vector(0)
       - record: slo:S3:total_count:sum28d
         expr: |
-          sum(increase(amana_trades_total{event=~"released|refunded|disputed"}[28d])) or vector(0)
+          sum(increase(innov8_trades_total{event=~"released|refunded|disputed"}[28d])) or vector(0)
       - record: slo:S3:good_ratio:ratio28d
         expr: |
           slo:S3:good_count:sum28d / clamp_min(slo:S3:total_count:sum28d, 1)
@@ -69,12 +73,12 @@ groups:
       # Short-window good ratios (fed to the fast/slow burn-rate alerts).
       - record: slo:S3:good_ratio:ratio1h
         expr: |
-          sum(increase(amana_trades_total{event="released"}[1h])) or vector(0)
-            / clamp_min(sum(increase(amana_trades_total{event=~"released|refunded|disputed"}[1h])) or vector(0), 1)
+          1 - (sum(increase(innov8_trades_total{event=~"refunded|disputed"}[1h])) or vector(0))
+            / sum(increase(innov8_trades_total{event=~"released|refunded|disputed"}[1h]))
       - record: slo:S3:good_ratio:ratio6h
         expr: |
-          sum(increase(amana_trades_total{event="released"}[6h])) or vector(0)
-            / clamp_min(sum(increase(amana_trades_total{event=~"released|refunded|disputed"}[6h])) or vector(0), 1)
+          1 - (sum(increase(innov8_trades_total{event=~"refunded|disputed"}[6h])) or vector(0))
+            / sum(increase(innov8_trades_total{event=~"released|refunded|disputed"}[6h]))
 
       # ---------------------------------------------------------------- S4
       # Event-processing lag p95 <= 5 minutes over a 28-day window.
@@ -90,8 +94,8 @@ groups:
       - record: slo:S4:good_ratio:ratio1h
         expr: |
           sum(rate(event_listener_processing_lag_seconds_bucket{le="300"}[1h]))
-            / clamp_min(sum(rate(event_listener_processing_lag_seconds_count[1h])), 1)
+            / sum(rate(event_listener_processing_lag_seconds_count[1h]))
       - record: slo:S4:good_ratio:ratio6h
         expr: |
           sum(rate(event_listener_processing_lag_seconds_bucket{le="300"}[6h]))
-            / clamp_min(sum(rate(event_listener_processing_lag_seconds_count[6h])), 1)
+            / sum(rate(event_listener_processing_lag_seconds_count[6h]))

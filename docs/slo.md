@@ -35,7 +35,7 @@ merge a feature that spends budget.**
 - **S2 latency:** the p95 over the histogram
   `http_server_duration_milliseconds_bucket`. *Good* = delivered under 1000 ms.
 - **S3 payout:** computed from the business funnel counter
-  `amana_trades_total{event="released"|"refunded"|"disputed"}`. *Good* = the
+  `innov8_trades_total{event="released"|"refunded"|"disputed"}`. *Good* = the
   escrow funds were released to the seller (`event="released"`).
 - **S4 event lag:** `event_listener_processing_lag_seconds` gauge, sampled on
   each health check. *Good* = ≤ 300 seconds.
@@ -67,15 +67,29 @@ regression pages immediately while a slow chronic leak files tickets.
 Rules in [`infra/prometheus/slo-alerting-rules.yml`](../infra/prometheus/slo-alerting-rules.yml):
 
 - **Fast burn (page):** error-budget consumed at a rate that would exhaust the
-  whole budget in `<= 1 hour` (1200x) over a **1-hour** window → page on-call.
+  whole budget in `<= 2 days` (14.4x) over a **1-hour** window → page on-call.
 - **Slow burn (ticket):** budget exhausted over the entire 28-day window at a
   rate that would drain it in `<= 3 days` (≈9.3x) over a **6-hour** window →
   file a ticket for same-day triage.
 
 | Burn window | Ratio | Alert routing |
 |-------------|-------|---------------|
-| 1 hour | ≥ 1.2e3× (exhaust in ≤ 1 h) | **page** |
+| 1 hour | ≥ 14.4× (exhaust in ≤ 2 days) | **page** |
 | 6 hours | ≥ 9.3× (exhaust in ≤ 3 days) | **ticket** |
+
+Burn rate cannot exceed `1 / budget`: 1000× for S1, 200× for S3 and only 20×
+for S2 and S4. A threshold above that ceiling can never fire.
+
+| SLO | Fast burn alert (page) | Slow burn alert (ticket) | Staged fault |
+|-----|------------------------|--------------------------|--------------|
+| S1 | `SLOPE_BudgetBurn_Fast_S1` | `SLOPE_BudgetBurn_Slow_S1` | Injected 5xx errors |
+| S2 | `SLOPE_BudgetBurn_Fast_S2` | `SLOPE_BudgetBurn_Slow_S2` | Dependency latency |
+| S3 | `SLOPE_BudgetBurn_Fast_S3` | `SLOPE_BudgetBurn_Slow_S3` | Stellar RPC unavailable, payouts not released |
+| S4 | `SLOPE_BudgetBurn_Fast_S4` | `SLOPE_BudgetBurn_Slow_S4` | Stellar RPC unavailable, event listener stalled |
+
+[`scripts/check-slo-alert-drift.mjs`](../scripts/check-slo-alert-drift.mjs) fails
+if an SLO in this document loses an alert, a recording rule, its fault test or
+its review-log entry.
 
 `docs/alert-routing-policy.md` governs how page/ticket alerts are routed and
 deduplicated; the SLO alerts reuse that pipeline via Alertmanager.
@@ -114,8 +128,10 @@ running [`scripts/slo-snapshot.ts`](../scripts/slo-snapshot.ts) to append one
 JSON row per SLO to `slo-snapshots/slo-snapshot.jsonl`:
 
 ```json
-{"ts":"2026-08-31T00:00:00Z","slo":"S1","good_ratio":0.9994,"budget_consumed":0.42,"window":"28d"}
+{"ts":"2026-08-31T00:00:00Z","slo":"S1","good_ratio":0.9994,"budget_consumed":0.42,"window":"28d","alerts":["SLOPE_BudgetBurn_Fast_S1","SLOPE_BudgetBurn_Slow_S1"]}
 ```
+
+`alerts` lists the burn-rate alerts defined for that SLO when the snapshot ran.
 
 This is the source of truth for the review meeting and for the trend panels on
 the SLO dashboard (see `docs/dashboards.md`).
@@ -154,25 +170,22 @@ change a target at the moment of a burn to dodge the consequences.
 
 ## Staged fault verification
 
-Burn alerts must fire correctly under fault. The staging test harness
-('[`scripts/slo-fault-test.sh`](../scripts/slo-fault-test.sh)) generates
-synthetic 5xx errors, throttled latency, and forced event-listener lag, then
-asserts the `slo:error_budget_*` series trend and the fast/slow burn alerts
-fire.
+Burn alerts must fire correctly under fault.
+[`scripts/slo-fault-test.sh`](../scripts/slo-fault-test.sh) checks this in two
+modes:
 
-The harness runs in two modes:
+- **Rules (default):** checks for drift, then replays synthetic fault series
+  against the real rule files with `promtool test rules`. The cases in
+  [`slo-burn-rate.test.yml`](../infra/prometheus/tests/slo-burn-rate.test.yml)
+  assert that each alert fires within its window, stays silent just below its
+  threshold, and stays silent for healthy and idle services. Needs `promtool`;
+  in CI a missing `promtool` is a failure.
+- **Live** (`PROMETHEUS_URL=... ./scripts/slo-fault-test.sh`): also confirms that
+  the running Prometheus has loaded every alert. It does not inject faults into
+  the live instance.
 
-- **Rule-only (default, no Prometheus):** lints the recording + alerting rules
-  and asserts every burn-window ratio the alerts reference is actually defined
-  in the recording rules — this is what catches a missing short-window series
-  (e.g. S1/S2's 1h/6h ratios) before it silently disables an alert in prod.
-- **Full round-trip** (`PROMETHEUS_URL=... ./scripts/slo-fault-test.sh`):
-  pushes synthetic fault waves into the raw SLI metrics via remote-write and
-  confirms the fast/slow burn alerts fire and resolve.
-
-It is exercised in CI on any PR that touches the Prometheus SLO rules
-(`.github/workflows/slo-fault-test.yml`) and in the fault-demo runbook
-referenced in the monthly review.
+It runs daily, and on PRs that touch the SLO rules, docs or scripts
+(`.github/workflows/slo-fault-test.yml`).
 
 ## Related
 
