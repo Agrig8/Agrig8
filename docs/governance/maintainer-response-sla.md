@@ -31,3 +31,8 @@ Missed security targets are escalated to the repository owner the same day.
 - Maintainers review response times in the monthly review logged in
   [slo-review-log.md](../slo-review-log.md).
 - Targets are revised only through a pull request that edits this file.
+
+## Coverage during rotation
+
+These targets still apply while maintainers change. See the
+[maintainer onboarding and rotation runbook](maintainer-onboarding-runbook.md#6-rotation-cadence-and-coverage).
