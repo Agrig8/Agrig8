@@ -2862,6 +2862,14 @@ impl EscrowContract {
             dest_amount >= intent.dest_min,
             "Path payment: dest_amount below dest_min"
         );
+        // Issue #270 — a partial fill (or a zero-output path) must never be
+        // finalized into a Funded trade: the escrow would then be releasable
+        // for less than the agreed trade amount. Only an exact fill (or an
+        // overfill, which credits the buyer's surplus to the escrow) funds.
+        assert!(
+            dest_amount >= trade.amount,
+            "Path payment: partial fill cannot fund the trade"
+        );
 
         let now = env.ledger().timestamp();
         trade.amount = dest_amount;
