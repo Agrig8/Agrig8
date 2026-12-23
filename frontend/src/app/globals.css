@@ -253,3 +253,72 @@ html.theme-transition *::after {
     background: var(--scrollbar-thumb-hover);
   }
 }
+
+/* ── Receipt print stylesheet ─────────────────────────────────────────── */
+/* Scoped to the receipt container via [data-receipt] so non-receipt pages
+   are never affected by print media rules. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  /* Hide site chrome (navigation, headers, footers, action bars) whenever a
+     receipt is on the page. */
+  body:has([data-receipt]) nav,
+  body:has([data-receipt]) header:not([data-receipt] header),
+  body:has([data-receipt]) footer,
+  body:has([data-receipt]) [data-print-hide] {
+    display: none !important;
+  }
+
+  /* Force black-on-white for the receipt and its descendants. */
+  [data-receipt],
+  [data-receipt] * {
+    color: #000 !important;
+    background: #fff !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    border-color: #000 !important;
+  }
+
+  /* Receipt spans the full printable width. */
+  [data-receipt] {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  /* Keep table rows and headings intact across page breaks. */
+  [data-receipt] table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto;
+  }
+
+  [data-receipt] thead {
+    display: table-header-group;
+  }
+
+  [data-receipt] tr,
+  [data-receipt] th,
+  [data-receipt] td {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  [data-receipt] h1,
+  [data-receipt] h2,
+  [data-receipt] h3,
+  [data-receipt] h4 {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  [data-receipt] a[href]::after {
+    content: "";
+  }
+}

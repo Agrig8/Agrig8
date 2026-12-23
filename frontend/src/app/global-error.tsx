@@ -10,9 +10,11 @@
  * We keep this intentionally minimal so it cannot crash itself.
  */
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { generateCorrelationId, resolveCorrelationId } from "@/lib/correlationId";
 import { reportBoundaryError } from "@/lib/errorReporter";
+import { classifyError } from "@/lib/errorHandler";
+import { useTranslations } from "@/lib/i18n";
 
 interface GlobalErrorProps {
   error: Error & { digest?: string };
@@ -24,6 +26,18 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     error,
     error.digest ?? generateCorrelationId(),
   );
+  const classification = classifyError(error);
+  const retryable = classification.retryable;
+  const t = useTranslations();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard
+      .writeText(correlationId)
+      .then(() => setCopied(true))
+      .catch(() => setCopied(false));
+  };
 
   useEffect(() => {
     reportBoundaryError({
@@ -97,10 +111,12 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             <h1 style={{ margin: 0, fontSize: "1.25rem", fontWeight: 600 }}>
-              Application error
+              {t("errors.global.title")}
             </h1>
             <p style={{ margin: 0, fontSize: "0.875rem", color: "#8BA89A" }}>
-              The app encountered a critical error. Your funds are safe.
+              {retryable
+                ? t("errors.global.retryableDescription")
+                : t("errors.global.terminalDescription")}
             </p>
           </div>
 
@@ -125,19 +141,47 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 color: "#8BA89A",
               }}
             >
-              Error reference
+              {t("errors.correlationIdLabel")}
             </span>
-            <code
-              data-testid="global-correlation-id"
+            <div
               style={{
-                fontSize: "0.8rem",
-                fontFamily: "monospace",
-                color: "#D4A853",
-                wordBreak: "break-all",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                justifyContent: "space-between",
               }}
             >
-              {correlationId}
-            </code>
+              <code
+                data-testid="global-correlation-id"
+                style={{
+                  fontSize: "0.8rem",
+                  fontFamily: "monospace",
+                  color: "#D4A853",
+                  wordBreak: "break-all",
+                  userSelect: "all",
+                }}
+              >
+                {correlationId}
+              </code>
+              <button
+                type="button"
+                onClick={handleCopy}
+                data-testid="global-copy-correlation-id"
+                aria-label={t("errors.copyCorrelationId")}
+                style={{
+                  flexShrink: 0,
+                  padding: "0.25rem 0.5rem",
+                  background: "transparent",
+                  color: "#F0F5F1",
+                  border: "1px solid rgba(255,255,255,0.15)",
+                  borderRadius: "0.375rem",
+                  fontSize: "0.7rem",
+                  cursor: "pointer",
+                }}
+              >
+                {copied ? t("errors.copied") : t("errors.copy")}
+              </button>
+            </div>
           </div>
 
           {/* Actions */}
@@ -149,24 +193,37 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               width: "100%",
             }}
           >
-            <button
-              type="button"
-              onClick={reset}
-              data-testid="global-retry-button"
-              style={{
-                padding: "0.625rem 1.25rem",
-                background: "#D4A853",
-                color: "#0B1A14",
-                border: "none",
-                borderRadius: "0.5rem",
-                fontSize: "0.875rem",
-                fontWeight: 600,
-                cursor: "pointer",
-                width: "100%",
-              }}
-            >
-              Try again
-            </button>
+            {retryable ? (
+              <button
+                type="button"
+                onClick={reset}
+                data-testid="global-retry-button"
+                style={{
+                  padding: "0.625rem 1.25rem",
+                  background: "#D4A853",
+                  color: "#0B1A14",
+                  border: "none",
+                  borderRadius: "0.5rem",
+                  fontSize: "0.875rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  width: "100%",
+                }}
+              >
+                {t("errors.retryNow")}
+              </button>
+            ) : (
+              <p
+                data-testid="global-terminal-copy"
+                style={{
+                  margin: 0,
+                  fontSize: "0.8rem",
+                  color: "#8BA89A",
+                }}
+              >
+                {t("errors.cannotRetry")}
+              </p>
+            )}
             <a
               href="/dashboard"
               style={{
@@ -181,7 +238,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
                 display: "block",
               }}
             >
-              Back to dashboard
+              {t("errors.backToDashboard")}
             </a>
           </div>
         </div>
