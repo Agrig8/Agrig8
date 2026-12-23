@@ -1,5 +1,6 @@
 import type { Server } from "http";
 import { appLogger } from "../middleware/logger";
+import { releaseAllLeadershipLocks } from "./jobLeadership";
 
 export interface Shutdownable {
   name: string;

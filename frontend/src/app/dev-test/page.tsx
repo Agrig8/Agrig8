@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+
 import { Icon } from "@/components/ui/Icon";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { Spinner } from "@/components/ui/Spinner";
@@ -7,6 +9,23 @@ import { TradeListItemDemo } from "./TradeListItemDemo";
 import { ErrorBoundaryFixtures } from "./ErrorBoundaryFixtures";
 import { OfflineCacheFixtures } from "./OfflineCacheFixtures";
 import { assertDevelopmentOnly } from "./pageGuard";
+
+/**
+ * Build-time gate for the dev-test fixture route.
+ *
+ * `NEXT_PUBLIC_ENABLE_DEV_TEST_ROUTE` is inlined by Next.js at build time, so
+ * when it is unset (the default) this module bails out with `notFound()` at
+ * import time and the fixture subtree below is tree-shaken out of production
+ * bundles. Set the flag to `"true"` in local/dev environments to render the
+ * fixtures.
+ */
+const DEV_TEST_ROUTE_ENABLED =
+  process.env["NEXT_PUBLIC_ENABLE_DEV_TEST_ROUTE"] === "true";
+
+if (!DEV_TEST_ROUTE_ENABLED) {
+  notFound();
+}
+
 const STEPS = [
   { label: "Create Trade", description: "3-step flow" },
   { label: "Verification", description: "4-step flow" },
@@ -30,6 +49,9 @@ const SAMPLE_ICONS = [
 ];
 
 export default function IconDevPage() {
+  if (!DEV_TEST_ROUTE_ENABLED) {
+    notFound();
+  }
   assertDevelopmentOnly(process.env["NODE_ENV"] ?? "development");
 
   return (

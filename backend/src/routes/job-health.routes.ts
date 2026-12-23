@@ -9,6 +9,45 @@ import { Router, Request, Response, NextFunction } from "express";
 import { jobHeartbeatService } from "../services/jobHeartbeat.service";
 import { appLogger } from "../middleware/logger";
 import { prisma } from "../lib/db";
+import { jobLeadership } from "../lib/jobLeadership";
+
+/**
+ * Build a serializable leadership snapshot for a single job type.
+ * Never throws: leadership state is best-effort telemetry and must not
+ * break the health endpoints when Redis is unavailable.
+ */
+async function getLeadershipSnapshot(jobType: string) {
+  try {
+    const state = await jobLeadership.getLeadershipState(jobType);
+    return {
+      jobType,
+      isLeader: state.isLeader,
+      holderId: state.holderId ?? null,
+      fencingToken: state.fencingToken ?? null,
+      leaseExpiresAt: state.leaseExpiresAt
+        ? state.leaseExpiresAt.toISOString()
+        : null,
+      paused: state.paused,
+      pausedReason: state.pausedReason ?? null,
+      leadershipAvailable: state.leadershipAvailable,
+    };
+  } catch (error) {
+    appLogger.warn(
+      { error, jobType },
+      "[JobHealthRoute] Failed to read leadership state",
+    );
+    return {
+      jobType,
+      isLeader: false,
+      holderId: null,
+      fencingToken: null,
+      leaseExpiresAt: null,
+      paused: true,
+      pausedReason: "leadership_state_unavailable",
+      leadershipAvailable: false,
+    };
+  }
+}
 
 export function createJobHealthRoutes(): Router {
   const router = Router();
@@ -32,6 +71,20 @@ export function createJobHealthRoutes(): Router {
       const stale = jobHealth.filter((j) => j.status === "stale");
       const overdue = jobHealth.filter((j) => j.status === "failed" || j.isOverdue);
 
+      const leadershipByJob = new Map<
+        string,
+        Awaited<ReturnType<typeof getLeadershipSnapshot>>
+      >();
+      await Promise.all(
+        jobHealth.map(async (j) => {
+          leadershipByJob.set(j.jobType, await getLeadershipSnapshot(j.jobType));
+        }),
+      );
+
+      const pausedJobs = Array.from(leadershipByJob.values()).filter(
+        (l) => l.paused,
+      );
+
       res.status(overdue.length > 0 ? 503 : 200).json({
         status: overdue.length > 0 ? "degraded" : "healthy",
         summary: {
@@ -39,6 +92,7 @@ export function createJobHealthRoutes(): Router {
           healthy: healthy.length,
           stale: stale.length,
           overdue: overdue.length,
+          paused: pausedJobs.length,
         },
         jobs: {
           healthy: healthy.map((j) => ({
@@ -46,6 +100,7 @@ export function createJobHealthRoutes(): Router {
             lastHeartbeat: j.lastHeartbeat.toISOString(),
             nextExpectedAt: j.nextExpectedAt.toISOString(),
             timeSinceLastBeat: j.timeSinceLastBeat,
+            leadership: leadershipByJob.get(j.jobType) ?? null,
           })),
           stale: stale.map((j) => ({
             jobType: j.jobType,
@@ -54,6 +109,7 @@ export function createJobHealthRoutes(): Router {
             timeSinceLastBeat: j.timeSinceLastBeat,
             warning:
               "No recent heartbeat, but not yet overdue",
+            leadership: leadershipByJob.get(j.jobType) ?? null,
           })),
           overdue: overdue.map((j) => ({
             jobType: j.jobType,
@@ -63,7 +119,11 @@ export function createJobHealthRoutes(): Router {
             failureCount: j.failureCount,
             isOverdue: j.isOverdue,
             alert: "Job missed scheduled heartbeat",
+            leadership: leadershipByJob.get(j.jobType) ?? null,
           })),
+        },
+        leadership: {
+          paused: pausedJobs,
         },
         timestamp: new Date().toISOString(),
       });
@@ -94,7 +154,12 @@ export function createJobHealthRoutes(): Router {
           });
         }
 
-        res.status(health.status === "healthy" ? 200 : 503).json(health);
+        const leadership = await getLeadershipSnapshot(jobTypeParam);
+
+        res.status(health.status === "healthy" ? 200 : 503).json({
+          ...health,
+          leadership,
+        });
       } catch (error) {
         appLogger.error(
           { error, jobType: req.params.jobType },
@@ -119,6 +184,19 @@ export function createJobHealthRoutes(): Router {
       try {
         const allHeartbeats = await prisma.jobHeartbeat.findMany();
 
+        const leadershipByJob = new Map<
+          string,
+          Awaited<ReturnType<typeof getLeadershipSnapshot>>
+        >();
+        await Promise.all(
+          allHeartbeats.map(async (hb) => {
+            leadershipByJob.set(
+              hb.jobType,
+              await getLeadershipSnapshot(hb.jobType),
+            );
+          }),
+        );
+
         const analytics = {
           totalJobs: allHeartbeats.length,
           health: {
@@ -135,6 +213,17 @@ export function createJobHealthRoutes(): Router {
             lastDayUptime: 0,
             last7DaysUptime: 0,
           },
+          leadership: {
+            leaders: Array.from(leadershipByJob.values()).filter(
+              (l) => l.isLeader,
+            ).length,
+            paused: Array.from(leadershipByJob.values()).filter(
+              (l) => l.paused,
+            ).length,
+            unavailable: Array.from(leadershipByJob.values()).filter(
+              (l) => !l.leadershipAvailable,
+            ).length,
+          },
           jobDetails: allHeartbeats.map((hb) => ({
             jobType: hb.jobType,
             status: hb.status,
@@ -143,6 +232,7 @@ export function createJobHealthRoutes(): Router {
             failureCount: hb.failureCount,
             intervalMs: hb.intervalMs,
             lastError: hb.lastError,
+            leadership: leadershipByJob.get(hb.jobType) ?? null,
           })),
         };
 
@@ -214,14 +304,17 @@ export function createJobHealthRoutes(): Router {
           });
         }
 
+        const leadership = await getLeadershipSnapshot(jobTypeParam);
+
         appLogger.info(
-          { jobType: jobTypeParam },
+          { jobType: jobTypeParam, leadership },
           "[JobHealthRoute] Manual health check triggered",
         );
 
         res.status(200).json({
           message: "Health check completed",
           health,
+          leadership,
         });
       } catch (error) {
         appLogger.error(

@@ -3,6 +3,7 @@ import { prisma } from "../lib/db";
 import { ReputationService } from "../services/reputation.service";
 import { authMiddleware, AuthRequest } from "../middleware/auth.middleware";
 import { AppError, ErrorCode } from "../errors/errorCodes";
+import { cursorPaginationMiddleware } from "../middleware/cursorPagination.middleware";
 
 const router = Router();
 const reputationService = new ReputationService(prisma);
@@ -49,11 +50,12 @@ router.get(
  * Query params:
  *   from    – ISO date string; include snapshots on or after this date
  *   to      – ISO date string; include snapshots on or before this date
- *   cursor  – last seen snapshot id (for keyset pagination)
+ *   cursor  – opaque cursor (validated by shared cursor pagination middleware)
  *   limit   – page size (1–100, default 20)
  */
 router.get(
   "/:address/history",
+  cursorPaginationMiddleware(),
   async (req, res, next) => {
     try {
       const raw = req.params.address;
@@ -62,23 +64,15 @@ router.get(
         return next(new AppError(ErrorCode.VALIDATION_ERROR, "Wallet address is required", 400));
       }
 
-      const { from, to, cursor, limit } = req.query as Record<string, string | undefined>;
-      const parsedCursor = cursor ? parseInt(cursor, 10) : undefined;
-      const parsedLimit = limit ? parseInt(limit, 10) : 20;
-
-      if (cursor && (isNaN(parsedCursor!) || parsedCursor! <= 0)) {
-        return next(new AppError(ErrorCode.VALIDATION_ERROR, "cursor must be a positive integer", 400));
-      }
-      if (isNaN(parsedLimit) || parsedLimit < 1) {
-        return next(new AppError(ErrorCode.VALIDATION_ERROR, "limit must be a positive integer (max 100)", 400));
-      }
+      const { from, to } = req.query as Record<string, string | undefined>;
+      const { cursor, limit } = req.cursorPagination;
 
       const page = await reputationService.getReputationHistory(
         address,
         from,
         to,
-        parsedCursor,
-        parsedLimit,
+        cursor,
+        limit,
       );
       res.json(page);
     } catch (err) {
