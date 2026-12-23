@@ -459,4 +459,137 @@ describe("useCurrencyInput", () => {
       expect(result.current.stroops).toBe("1");
     });
   });
+
+  describe("Hardened NGN / cNGN currency rules (issue #321)", () => {
+    it("accepts whole NGN amounts, strips grouping and leading zeros", () => {
+      const { result } = renderHook(() =>
+        useCurrencyInput({
+          asset: STELLAR_ASSETS.NGN,
+          currency: "NGN",
+        })
+      );
+
+      act(() => {
+        result.current.setValue("0001,234");
+      });
+
+      expect(result.current.value).toBe("1,234");
+      expect(result.current.rawValue).toBe("1234");
+      expect(result.current.stroops).toBe("1234");
+      expect(result.current.minorUnits).toBe("1234");
+      expect(result.current.isValid).toBe(true);
+    });
+
+    it("rejects fractional NGN amounts", () => {
+      const { result } = renderHook(() =>
+        useCurrencyInput({
+          asset: STELLAR_ASSETS.NGN,
+          currency: "NGN",
+        })
+      );
+
+      act(() => {
+        result.current.setValue("100.50");
+      });
+
+      expect(result.current.isValid).toBe(false);
+      expect(result.current.error).toBe("NGN amounts must be whole numbers");
+      expect(result.current.stroops).toBeNull();
+    });
+
+    it("clamps NGN input to the maximum integer digits", () => {
+      const { result } = renderHook(() =>
+        useCurrencyInput({
+          asset: STELLAR_ASSETS.NGN,
+          currency: "NGN",
+        })
+      );
+
+      act(() => {
+        result.current.setValue("12345678901234567890");
+      });
+
+      expect(result.current.rawValue).toBe("123456789012345");
+      expect(result.current.stroops).toBe("123456789012345");
+      expect(result.current.isValid).toBe(true);
+    });
+
+    it("supports cNGN two-decimal amounts and minor units", () => {
+      const { result } = renderHook(() =>
+        useCurrencyInput({
+          asset: STELLAR_ASSETS.NGN,
+          currency: "cNGN",
+        })
+      );
+
+      act(() => {
+        result.current.setValue("1,234.5");
+      });
+
+      expect(result.current.value).toBe("1,234.5");
+      expect(result.current.rawValue).toBe("1234.5");
+      expect(result.current.formattedValue).toBe("1,234.50");
+      expect(result.current.stroops).toBe("123450");
+      expect(result.current.minorUnits).toBe("123450");
+      expect(result.current.decimals).toBe(2);
+    });
+
+    it("clamps cNGN input to two decimal places", () => {
+      const { result } = renderHook(() =>
+        useCurrencyInput({
+          asset: STELLAR_ASSETS.NGN,
+          currency: "cNGN",
+        })
+      );
+
+      act(() => {
+        result.current.setValue("12.3456");
+      });
+
+      expect(result.current.rawValue).toBe("12.34");
+      expect(result.current.value).toBe("12.34");
+      expect(result.current.stroops).toBe("1234");
+      expect(result.current.isValid).toBe(true);
+    });
+
+    it("accepts controlled input and forwards changes", () => {
+      const onValueChange = jest.fn();
+      const { result, rerender } = renderHook(
+        ({ value }: { value: string }) =>
+          useCurrencyInput({
+            asset: STELLAR_ASSETS.NGN,
+            currency: "NGN",
+            value,
+            onValueChange,
+          }),
+        { initialProps: { value: "100" } }
+      );
+
+      expect(result.current.value).toBe("100");
+      act(() => {
+        result.current.setValue("200");
+      });
+
+      expect(onValueChange).toHaveBeenCalledWith("200");
+      expect(result.current.value).toBe("100");
+
+      rerender({ value: "200" });
+      expect(result.current.value).toBe("200");
+      expect(result.current.rawValue).toBe("200");
+    });
+
+    it("supports uncontrolled initialValue", () => {
+      const { result } = renderHook(() =>
+        useCurrencyInput({
+          asset: STELLAR_ASSETS.NGN,
+          currency: "NGN",
+          initialValue: "1,250",
+        })
+      );
+
+      expect(result.current.value).toBe("1,250");
+      expect(result.current.rawValue).toBe("1250");
+      expect(result.current.stroops).toBe("1250");
+    });
+  });
 });

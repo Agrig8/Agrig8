@@ -9,6 +9,7 @@ jest.mock("@stellar/stellar-sdk", () => ({
 }));
 
 const validSellerAddress = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const validBuyerAddress = "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
 
 describe("validateStep1", () => {
   const validBase = {
@@ -18,13 +19,18 @@ describe("validateStep1", () => {
     pricePerUnit: "1500",
     currency: "NGN",
     sellerAddress: validSellerAddress,
+    buyerAddress: validBuyerAddress,
   };
 
   it.each([
     ["quantity just below minimum", { quantity: "0" }, ["quantity"]],
     ["quantity exactly at minimum boundary", { quantity: "0.0001" }, []],
     ["price just below minimum", { pricePerUnit: "0" }, ["pricePerUnit"]],
-    ["price exactly at minimum boundary", { pricePerUnit: "0.0001" }, []],
+    ["price exactly at minimum boundary", { pricePerUnit: "0.01", currency: "cNGN" }, []],
+    ["fractional NGN price", { pricePerUnit: "1500.50", currency: "NGN" }, ["pricePerUnit"]],
+    ["cNGN price with three decimals", { pricePerUnit: "1500.500", currency: "cNGN" }, ["pricePerUnit"]],
+    ["negative price", { pricePerUnit: "-1500" }, ["pricePerUnit"]],
+    ["grouped price", { pricePerUnit: "1,500", currency: "NGN" }, []],
     ["empty seller address", { sellerAddress: "" }, ["sellerAddress"]],
     ["invalid seller address format", { sellerAddress: "not-a-valid-key" }, ["sellerAddress"]],
   ])("handles %s", (_, overrides, expectedFields) => {
@@ -43,6 +49,7 @@ describe("validateStep1", () => {
       ...validBase,
       quantity: "25.5",
       pricePerUnit: "1250.25",
+      currency: "cNGN",
     });
 
     expect(errors).toEqual({});
@@ -108,5 +115,4 @@ describe("validateStep1 — buyer address (issue #32)", () => {
     expect(errors).toHaveProperty("buyerAddress");
     expect(errors.buyerAddress).toMatch(/different/i);
   });
-});
 });

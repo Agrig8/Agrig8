@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Step1Details from '../steps/Step1Details';
-import { TradeProvider } from '../TradeContext';
+import { TradeProvider, useTrade } from '../TradeContext';
 
 // Mock @stellar/stellar-sdk to simplify address validation in tests
 jest.mock('@stellar/stellar-sdk', () => ({
@@ -12,10 +12,16 @@ jest.mock('@stellar/stellar-sdk', () => ({
     },
 }));
 
+function TradeStateSnapshot() {
+    const { data } = useTrade();
+    return <pre data-testid="trade-state">{JSON.stringify(data)}</pre>;
+}
+
 const renderWithProvider = () => {
     return render(
         <TradeProvider>
             <Step1Details />
+            <TradeStateSnapshot />
         </TradeProvider>
     );
 };
@@ -136,8 +142,8 @@ describe('Step1Details', () => {
 
             const input = screen.getByLabelText(/price per unit/i);
             expect(input).toBeInTheDocument();
-            expect(input).toHaveAttribute('type', 'number');
-            expect(input).toHaveAttribute('min', '0');
+            expect(input).toHaveAttribute('type', 'text');
+            expect(input).toHaveAttribute('inputmode', 'decimal');
         });
 
         it('should update price when typed', async () => {
@@ -147,7 +153,87 @@ describe('Step1Details', () => {
             const input = screen.getByLabelText(/price per unit/i);
             await user.type(input, '450');
 
-            expect(input).toHaveValue(450);
+            expect(input).toHaveValue('450');
+        });
+
+        it('groups large NGN prices modulo grouping and stores minor units', async () => {
+            const user = userEvent.setup();
+            renderWithProvider();
+
+            const input = screen.getByLabelText(/price per unit/i);
+            await user.type(input, '1234567');
+
+            expect(input).toHaveValue('1,234,567');
+            const state = JSON.parse(screen.getByTestId('trade-state').textContent!);
+            expect(state.pricePerUnit).toBe('1234567');
+            expect(state.pricePerUnitMinorUnits).toBe('1234567');
+        });
+
+        it('rejects fractional NGN prices', async () => {
+            const user = userEvent.setup();
+            renderWithProvider();
+
+            const input = screen.getByLabelText(/price per unit/i);
+            await user.type(input, '450.50');
+
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'NGN amounts must be whole numbers'
+            );
+            expect(input).toHaveAttribute('aria-invalid', 'true');
+        });
+
+        it('accepts two-decimal cNGN prices and stores minor units exactly', async () => {
+            const user = userEvent.setup();
+            renderWithProvider();
+
+            const currencySelect = screen.getByLabelText(/currency/i);
+            await user.selectOptions(currencySelect, 'cNGN');
+            const input = screen.getByLabelText(/price per unit/i);
+            await user.type(input, '450.75');
+
+            expect(input).toHaveValue('450.75');
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            const state = JSON.parse(screen.getByTestId('trade-state').textContent!);
+            expect(state.pricePerUnit).toBe('450.75');
+            expect(state.pricePerUnitMinorUnits).toBe('45075');
+        });
+
+        it('rejects malformed and negative price input', async () => {
+            const user = userEvent.setup();
+            renderWithProvider();
+
+            const input = screen.getByLabelText(/price per unit/i);
+            await user.type(input, '-50');
+
+            expect(screen.getByRole('alert')).toHaveTextContent('Invalid number format');
+            expect(input).toHaveAttribute('aria-invalid', 'true');
+        });
+
+        it('normalizes pasted grouped NGN prices and stores matching minor units', () => {
+            renderWithProvider();
+
+            const input = screen.getByLabelText(/price per unit/i);
+            fireEvent.change(input, { target: { value: '₦1,250' } });
+
+            expect(input).toHaveValue('1,250');
+            const state = JSON.parse(screen.getByTestId('trade-state').textContent!);
+            expect(state.pricePerUnit).toBe('1250');
+            expect(state.pricePerUnitMinorUnits).toBe('1250');
+        });
+
+        it('normalizes pasted grouped cNGN prices and stores matching minor units', async () => {
+            const user = userEvent.setup();
+            renderWithProvider();
+
+            const currencySelect = screen.getByLabelText(/currency/i);
+            await user.selectOptions(currencySelect, 'cNGN');
+            const input = screen.getByLabelText(/price per unit/i);
+            fireEvent.change(input, { target: { value: '1,250.50' } });
+
+            expect(input).toHaveValue('1,250.50');
+            const state = JSON.parse(screen.getByTestId('trade-state').textContent!);
+            expect(state.pricePerUnit).toBe('1250.50');
+            expect(state.pricePerUnitMinorUnits).toBe('125050');
         });
     });
 
@@ -185,36 +271,33 @@ describe('Step1Details', () => {
         it('should render seller address input', () => {
             renderWithProvider();
 
-            const input = screen.getByPlaceholderText(/g\.\.\./i);
+            const input = screen.getByLabelText(/seller stellar address/i);
             expect(input).toBeInTheDocument();
             expect(input).toHaveAttribute('type', 'text');
         });
 
         it('should update seller address when typed', async () => {
-            const user = userEvent.setup();
             renderWithProvider();
 
-            const input = screen.getByPlaceholderText(/g\.\.\./i);
+            const input = screen.getByLabelText(/seller stellar address/i);
             fireEvent.change(input, { target: { value: 'GABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567890' } });
 
             expect(input).toHaveValue('GABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567890');
         });
 
         it('should accept valid Stellar address format starting with G', async () => {
-            const user = userEvent.setup();
             renderWithProvider();
 
-            const input = screen.getByPlaceholderText(/g\.\.\./i);
+            const input = screen.getByLabelText(/seller stellar address/i);
             fireEvent.change(input, { target: { value: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } });
 
             expect(input).toHaveValue('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
         });
 
         it('should accept valid Stellar address format starting with M', async () => {
-            const user = userEvent.setup();
             renderWithProvider();
 
-            const input = screen.getByPlaceholderText(/g\.\.\./i);
+            const input = screen.getByLabelText(/seller stellar address/i);
             fireEvent.change(input, { target: { value: 'MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } });
 
             expect(input).toHaveValue('MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
@@ -327,13 +410,15 @@ describe('Step1Details', () => {
             renderWithProvider();
 
             const quantityInput = screen.getByLabelText(/quantity/i);
+            const currencySelect = screen.getByLabelText(/currency/i);
+            await user.selectOptions(currencySelect, 'cNGN');
             const priceInput = screen.getByLabelText(/price per unit/i);
 
             await user.type(quantityInput, '123.45');
             await user.type(priceInput, '67.89');
 
             const totalElement = screen.getByText(/estimated total/i).nextElementSibling;
-            expect(totalElement).toHaveTextContent('₦8,381.02');
+            expect(totalElement).toHaveTextContent('8,381.02 USDC');
         });
     });
 
@@ -386,10 +471,9 @@ describe('Step1Details', () => {
         });
 
         it('should be disabled when only seller address is filled', async () => {
-            const user = userEvent.setup();
             renderWithProvider();
 
-            const addressInput = screen.getByPlaceholderText(/g\.\.\./i);
+            const addressInput = screen.getByLabelText(/seller stellar address/i);
             fireEvent.change(addressInput, { target: { value: 'GABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567890' } });
 
             const button = screen.getByRole('button', { name: /continue to negotiation/i });
@@ -403,7 +487,7 @@ describe('Step1Details', () => {
             const commoditySelect = screen.getByLabelText(/commodity/i);
             const quantityInput = screen.getByLabelText(/quantity/i);
             const priceInput = screen.getByLabelText(/price per unit/i);
-            const addressInput = screen.getByPlaceholderText(/g\.\.\./i);
+            const addressInput = screen.getByLabelText(/seller stellar address/i);
 
             await user.selectOptions(commoditySelect, 'Maize');
             await user.type(quantityInput, '500');
@@ -421,7 +505,7 @@ describe('Step1Details', () => {
             const commoditySelect = screen.getByLabelText(/commodity/i);
             const quantityInput = screen.getByLabelText(/quantity/i);
             const priceInput = screen.getByLabelText(/price per unit/i);
-            const addressInput = screen.getByPlaceholderText(/g\.\.\./i);
+            const addressInput = screen.getByLabelText(/seller stellar address/i);
 
             await user.selectOptions(commoditySelect, 'Maize');
             await user.type(quantityInput, '500');
@@ -464,7 +548,10 @@ describe('Step1Details', () => {
             await user.type(priceInput, '0');
 
             const totalElement = screen.getByText(/estimated total/i).nextElementSibling;
-            expect(totalElement).toHaveTextContent('₦0.00');
+            expect(totalElement).toHaveTextContent('—');
+            expect(screen.getByRole('alert')).toHaveTextContent(
+                'Amount must be greater than zero'
+            );
         });
 
         it('should handle very large numbers', async () => {
@@ -495,7 +582,7 @@ describe('Step1Details', () => {
             expect(totalElement).toHaveTextContent('-₦5,000.00');
         });
 
-        it('should handle negative price', async () => {
+        it('should reject negative price', async () => {
             const user = userEvent.setup();
             renderWithProvider();
 
@@ -506,14 +593,16 @@ describe('Step1Details', () => {
             await user.type(priceInput, '-50');
 
             const totalElement = screen.getByText(/estimated total/i).nextElementSibling;
-            expect(totalElement).toHaveTextContent('-₦5,000.00');
+            expect(totalElement).toHaveTextContent('—');
+            const button = screen.getByRole('button', { name: /continue to negotiation/i });
+            expect(button).toBeDisabled();
         });
 
         it('should handle invalid Stellar address (too short)', async () => {
             const user = userEvent.setup();
             renderWithProvider();
 
-            const addressInput = screen.getByPlaceholderText(/g\.\.\./i);
+            const addressInput = screen.getByLabelText(/seller stellar address/i);
             await user.type(addressInput, 'GABC');
 
             expect(addressInput).toHaveValue('GABC');
@@ -523,10 +612,9 @@ describe('Step1Details', () => {
         });
 
         it('should handle invalid Stellar address (wrong prefix)', async () => {
-            const user = userEvent.setup();
             renderWithProvider();
 
-            const addressInput = screen.getByPlaceholderText(/g\.\.\./i);
+            const addressInput = screen.getByLabelText(/seller stellar address/i);
             fireEvent.change(addressInput, { target: { value: 'XABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567890' } });
 
             expect(addressInput).toHaveValue('XABCDEFGHIJKLMNOPQRSTUVWXYZ012345678901234567890');
