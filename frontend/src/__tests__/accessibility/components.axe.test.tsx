@@ -1,5 +1,5 @@
 import React from "react";
-import { render } from "@testing-library/react";
+import { render, fireEvent } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
@@ -9,6 +9,38 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TradeListItem } from "@/components/trade/TradeListItem";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ToastContainer } from "@/components/ui/ToastContainer";
+import { CommandPalette } from "@/components/CommandPalette";
+
+const mockPush = jest.fn();
+
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+jest.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({
+    token: null,
+    address: null,
+    shortAddress: null,
+    isAuthenticated: false,
+    isWalletConnected: false,
+    isWalletDetected: true,
+    isLoading: false,
+    error: null,
+    connectWallet: jest.fn(),
+    authenticate: jest.fn(),
+    logout: jest.fn(),
+    refreshAuth: jest.fn(),
+  }),
+}));
+
+jest.mock("@/lib/api", () => ({
+  api: {
+    search: {
+      query: jest.fn().mockResolvedValue({ trades: [], users: [], contracts: [] }),
+    },
+  },
+}));
 
 jest.mock("@/hooks/useToast", () => ({
   useToast: () => ({
@@ -194,6 +226,50 @@ describe("Accessibility audit — WCAG 2.1 AA", () => {
       const { container } = render(<ToastContainer />);
       const liveRegion = container.querySelector("[aria-live='polite']");
       expect(liveRegion?.getAttribute("aria-atomic")).toBe("false");
+    });
+  });
+
+  describe("CommandPalette (#315)", () => {
+    beforeEach(() => {
+      mockPush.mockClear();
+    });
+
+    it("has no axe violations when open", async () => {
+      const { container } = render(<CommandPalette defaultOpen />);
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("supports keyboard-only open, navigation, activation, and focus restoration", () => {
+      const { getByRole, getAllByRole, queryByRole } = render(
+        <div>
+          <button type="button">Launcher</button>
+          <CommandPalette />
+        </div>,
+      );
+
+      const launcher = getByRole("button", { name: "Launcher" });
+      launcher.focus();
+
+      fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+      const dialog = getByRole("dialog", { name: /command palette/i });
+      const combobox = getByRole("combobox");
+      expect(dialog).toBeInTheDocument();
+      expect(combobox).toHaveFocus();
+
+      const options = getAllByRole("option");
+      fireEvent.keyDown(combobox, { key: "ArrowDown" });
+      expect(combobox).toHaveAttribute("aria-activedescendant", options[1].id);
+      expect(options[1]).toHaveAttribute("aria-selected", "true");
+
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(queryByRole("dialog")).not.toBeInTheDocument();
+      expect(launcher).toHaveFocus();
+
+      fireEvent.keyDown(document, { key: "k", metaKey: true });
+      const reopenedCombobox = getByRole("combobox");
+      fireEvent.change(reopenedCombobox, { target: { value: "vault" } });
+      fireEvent.keyDown(reopenedCombobox, { key: "Enter" });
+      expect(mockPush).toHaveBeenCalledWith("/vault");
     });
   });
 });
