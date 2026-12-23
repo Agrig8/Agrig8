@@ -3166,8 +3166,18 @@ impl EscrowContract {
         let policy = Self::get_extension_policy(env.clone());
         let used = Self::extension_count(&env, trade_id);
 
+        // Effective caps: the per-trade policy can never exceed the hard global
+        // maximum, so no sequence of policy changes can widen the window past
+        // `EXTENSION_POLICY_CEILING_*` (#268).
+        let effective_max_extensions = policy
+            .max_extensions
+            .min(EXTENSION_POLICY_CEILING_COUNT);
+        let effective_max_total_extension_secs = policy
+            .max_total_extension_secs
+            .min(EXTENSION_POLICY_CEILING_SECS);
+
         assert!(
-            used < policy.max_extensions,
+            used < effective_max_extensions,
             "Trade has exhausted its deadline extension allowance"
         );
 
@@ -3176,7 +3186,7 @@ impl EscrowContract {
         let original_deadline = Self::original_deadline(&env, trade_id).unwrap_or(old_deadline);
         let extended_by = new_deadline.saturating_sub(original_deadline);
         assert!(
-            extended_by <= policy.max_total_extension_secs,
+            extended_by <= effective_max_total_extension_secs,
             "New deadline exceeds the maximum total extension for this trade"
         );
 
@@ -3208,11 +3218,10 @@ impl EscrowContract {
         DeadlineExtensionBudgetEvent {
             trade_id,
             extensions_used,
-            extensions_remaining: policy.max_extensions - extensions_used,
+            extensions_remaining: effective_max_extensions - extensions_used,
             original_deadline,
             extended_by_secs: extended_by,
-            extension_secs_remaining: policy
-                .max_total_extension_secs
+            extension_secs_remaining: effective_max_total_extension_secs
                 .saturating_sub(extended_by),
             schema_version: EVENT_SCHEMA_VERSION,
         }
