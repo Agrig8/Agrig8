@@ -3,7 +3,21 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
-import { api, ApiError, type ReputationResponse } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  type ReputationCohort,
+  type ReputationHistoryPoint,
+  type ReputationResponse,
+} from "@/lib/api";
+import {
+  normalizeReputationCohort,
+  normalizeReputationHistory,
+} from "@/lib/api/reputation";
+import {
+  ReputationHistoryChart,
+  ReputationPercentileBadges,
+} from "@/components/organisms";
 import { RepScoreRing } from "@/components/ui/RepScoreRing";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
@@ -148,9 +162,11 @@ function ReputationEmptyState() {
 }
 
 export default function ReputationPage() {
-  const { token, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { token, address, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [data, setData] = useState<ReputationResponse | null>(null);
+  const [historyPoints, setHistoryPoints] = useState<ReputationHistoryPoint[]>([]);
+  const [cohort, setCohort] = useState<ReputationCohort | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -162,7 +178,35 @@ export default function ReputationPage() {
 
     try {
       const reputation = await api.reputation.getMyReputation(token);
+      let points = normalizeReputationHistory(reputation.scoreHistory);
+      const resolvedCohort =
+        normalizeReputationCohort(reputation.cohort) ??
+        normalizeReputationCohort(reputation);
+
+      // Prefer the dedicated history endpoint when available, while retaining
+      // embedded score snapshots as a graceful fallback.
+      try {
+        const reputationApi = api.reputation as Partial<typeof api.reputation>;
+        let historyPayload: unknown;
+        if (typeof reputationApi.getMyReputationHistory === "function") {
+          historyPayload = await reputationApi.getMyReputationHistory(token, address);
+        } else if (
+          address &&
+          typeof reputationApi.getReputationHistory === "function"
+        ) {
+          historyPayload = await reputationApi.getReputationHistory(address, {
+            limit: 100,
+          });
+        }
+        const fetchedPoints = normalizeReputationHistory(historyPayload);
+        if (fetchedPoints.length > 0) points = fetchedPoints;
+      } catch {
+        // History endpoint failures should not prevent showing the profile.
+      }
+
       setData(reputation);
+      setHistoryPoints(points);
+      setCohort(resolvedCohort);
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -172,10 +216,11 @@ export default function ReputationPage() {
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, address]);
 
   useEffect(() => {
     if (isAuthenticated && token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchReputation();
     }
   }, [isAuthenticated, token, fetchReputation]);
@@ -232,7 +277,12 @@ export default function ReputationPage() {
 
   // User has an account and data, but hasn't made any trades yet — show the
   // empty state with an explanation and a CTA to the trade wizard.
-  if (data.totalTrades === 0 && data.history.length === 0) {
+  if (
+    data.totalTrades === 0 &&
+    data.history.length === 0 &&
+    historyPoints.length === 0 &&
+    !cohort
+  ) {
     return <ReputationEmptyState />;
   }
 
@@ -292,6 +342,13 @@ export default function ReputationPage() {
             </div>
           ))}
         </div>
+      </div>
+
+      <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className={cohort ? "lg:col-span-2" : "lg:col-span-3"}>
+          <ReputationHistoryChart points={historyPoints} />
+        </div>
+        {cohort ? <ReputationPercentileBadges cohort={cohort} /> : null}
       </div>
 
       <div className="bg-bg-elevated rounded-lg border border-border-default">
