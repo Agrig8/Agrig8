@@ -9,7 +9,13 @@
  * tests don't drift and UI development doesn't require a live backend.
  */
 
-import type { TradeDetail, TradeListItemProps } from './storyFixtures.types';
+import type {
+  ReputationCohort,
+  ReputationHistoryPoint,
+  ReputationResponse,
+  TradeDetail,
+  TradeListItemProps,
+} from './storyFixtures.types';
 
 // ---------------------------------------------------------------------------
 // Shared parties — reused across fixtures to keep things consistent
@@ -273,3 +279,80 @@ export const ALL_TRADE_DETAIL_FIXTURES = [
   tradeDetailRefunded,
   tradeDetailTerminal,
 ] as const;
+
+// ---------------------------------------------------------------------------
+// Reputation fixtures — deterministic score history + API-provided cohort
+// ---------------------------------------------------------------------------
+
+/** Chronological trust-score snapshots for ReputationHistoryChart tests. */
+export const reputationHistoryFixture: ReputationHistoryPoint[] = [
+  { score: 62, recordedAt: '2026-01-12T09:00:00.000Z' },
+  { score: 68, recordedAt: '2026-02-08T14:30:00.000Z' },
+  { score: 75, recordedAt: '2026-03-02T11:15:00.000Z' },
+  { score: 71, recordedAt: '2026-03-21T16:45:00.000Z' },
+  { score: 84, recordedAt: '2026-04-14T10:00:00.000Z' },
+];
+
+/** Empty series for the chart's empty-history state. */
+export const reputationHistoryEmptyFixture: ReputationHistoryPoint[] = [];
+
+/** API-provided cohort metadata — Top 25% band (82nd percentile). */
+export const reputationCohortFixture: ReputationCohort = {
+  percentile: 82,
+  cohortSize: 1240,
+  averageScore: 68,
+};
+
+/** Exact top-25% band boundary (75th percentile). */
+export const reputationCohortTop25BoundaryFixture: ReputationCohort = {
+  percentile: 75,
+  cohortSize: 1240,
+  averageScore: 68,
+};
+
+/** Exact top-10% band boundary (90th percentile). */
+export const reputationCohortTop10BoundaryFixture: ReputationCohort = {
+  percentile: 90,
+  cohortSize: 1240,
+  averageScore: 68,
+};
+
+/** Full reputation profile with embedded score history and cohort data. */
+export const reputationProfileFixture: ReputationResponse = {
+  trustScore: 84,
+  totalTrades: 5,
+  completedTrades: 4,
+  disputedTrades: 1,
+  successRate: 80,
+  history: [
+    {
+      id: 'evt-reputation-1',
+      event: 'Completed trade as seller',
+      impact: 5,
+      impactLabel: '+5',
+      timestamp: '2026-04-14T10:00:00.000Z',
+      type: 'trade_completed',
+    },
+    {
+      id: 'evt-reputation-2',
+      event: 'Trade completed',
+      impact: 5,
+      impactLabel: '+5',
+      timestamp: '2026-03-02T11:15:00.000Z',
+      type: 'trade_completed',
+    },
+  ],
+  scoreHistory: reputationHistoryFixture,
+  cohort: reputationCohortFixture,
+};
+
+/** Reputation profile for a brand-new trader with no score history. */
+export const reputationProfileEmptyFixture: ReputationResponse = {
+  trustScore: 0,
+  totalTrades: 0,
+  completedTrades: 0,
+  disputedTrades: 0,
+  successRate: 0,
+  history: [],
+  scoreHistory: reputationHistoryEmptyFixture,
+};
