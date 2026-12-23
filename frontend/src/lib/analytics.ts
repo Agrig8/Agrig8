@@ -1,3 +1,21 @@
+import {
+  ANALYTICS_EVENT_CATALOG,
+  validateAnalyticsEvent,
+  type AnalyticsEventName,
+  type AnalyticsEventPayload,
+  type AnalyticsEventValidationResult,
+  type AnalyticsValidationIssue,
+} from "./analytics-events";
+
+export {
+  ANALYTICS_EVENT_CATALOG,
+  validateAnalyticsEvent,
+  type AnalyticsEventName,
+  type AnalyticsEventPayload,
+  type AnalyticsEventValidationResult,
+  type AnalyticsValidationIssue,
+};
+
 type AnalyticsPayload = Record<string, unknown>;
 
 type AnalyticsEvent = {
@@ -101,8 +119,27 @@ function sendToCustomEndpoint(eventName: string, payload: AnalyticsPayload) {
   }
 }
 
+function warnInvalidEvent(eventName: string, issues: AnalyticsValidationIssue[]): void {
+  if (process.env.NODE_ENV === "production") {
+    return;
+  }
+
+  for (const issue of issues) {
+    console.warn(
+      `[analytics] Dropped invalid event "${eventName}": field "${issue.field}" ${issue.message}`,
+    );
+  }
+}
+
 function publishEvent(event: AnalyticsEvent): void {
   const payload = event.payload ?? {};
+  const validation = validateAnalyticsEvent(event.eventName, payload);
+
+  if (!validation.valid) {
+    warnInvalidEvent(event.eventName, validation.issues);
+    return;
+  }
+
   const provider = getAnalyticsProvider();
 
   if (provider === "plausible") {
@@ -125,7 +162,7 @@ export function trackEvent(eventName: string, payload: AnalyticsPayload = {}): v
 }
 
 export function trackFunnelStep(step: string, metadata: AnalyticsPayload = {}): void {
-  trackEvent("funnel_step", { step, ...metadata });
+  trackEvent("funnel_step", { step, ...scrubProperties(metadata) });
 }
 
 export function trackFailure(errorType: string, metadata: AnalyticsPayload = {}): void {
@@ -222,6 +259,12 @@ class AnalyticsService {
    */
   track(eventName: string, properties?: Record<string, unknown>) {
     if (!this.config.enabled) return;
+
+    const validation = validateAnalyticsEvent(eventName, properties ?? {});
+    if (!validation.valid) {
+      warnInvalidEvent(eventName, validation.issues);
+      return;
+    }
 
     const event: AnalyticsServiceEvent = {
       name: eventName,

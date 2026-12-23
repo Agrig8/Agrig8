@@ -45,6 +45,7 @@ jobs:
       mobile: ${{ steps.filter.outputs.mobile }}
       contracts: ${{ steps.filter.outputs.contracts }}
       events: ${{ steps.filter.outputs.events }}
+      analytics-events: ${{ steps.filter.outputs.analytics-events }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -73,6 +74,13 @@ jobs:
               - 'contracts/amana_escrow/src/lib.rs'
               - 'contracts/amana_escrow/src/generated/**'
               - 'backend/src/types/generated/**'
+            analytics-events:
+              - 'docs/event-schema.md'
+              - 'frontend/src/lib/analytics.ts'
+              - 'frontend/src/lib/analytics-events.ts'
+              - 'frontend/src/components/AnalyticsProvider.tsx'
+              - 'frontend/scripts/event-schema-drift.mjs'
+              - '.github/workflows/ci.yml'
 
   validate-quarantine:
     name: Validate flaky-tests quarantine registry
@@ -338,6 +346,29 @@ jobs:
             git diff -- contracts/amana_escrow/src/generated backend/src/types/generated
             exit 1
           fi
+
+  # The canonical analytics event contract lives in docs/event-schema.md. The
+  # frontend catalog in frontend/src/lib/analytics-events.ts must mirror it, or
+  # malformed events silently reach the backend and drop out of validation.
+  frontend-event-schema-drift:
+    name: Frontend Event Schema Drift Check
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.analytics-events == 'true' || needs.changes.outputs.frontend == 'true'
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Check frontend analytics catalog against docs/event-schema.md
+        run: node frontend/scripts/event-schema-drift.mjs
 
   visual-regression:
     name: Visual Regression (Playwright)
