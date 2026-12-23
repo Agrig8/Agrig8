@@ -660,6 +660,22 @@ pub enum TradeData {
 /// Type alias kept for backward compatibility with callers that use `Trade`.
 pub type Trade = TradeV0;
 
+/// Read-only projection of the fields most callers need from a trade.
+/// Returned by `get_trade_summary`; backed by the existing `Trade` entry.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeSummary {
+    pub trade_id: u64,
+    pub buyer: Address,
+    pub seller: Address,
+    pub token: Address,
+    pub amount: i128,
+    pub status: TradeStatus,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub expires_at: Option<u64>,
+}
+
 /// Admin-configurable caps on deadline extensions (#194).
 ///
 /// Both limits apply together — an extension must satisfy the count cap *and*
@@ -4829,6 +4845,35 @@ impl EscrowContract {
     pub fn get_trade(env: Env, trade_id: u64) -> Trade {
         let key = DataKey::Trade(trade_id);
         Self::load_trade(&env, &key)
+    }
+
+    /// Read-only summary of a trade, assembled from the existing `Trade`
+    /// storage entry. Introduces no new storage keys.
+    pub fn get_trade_summary(env: Env, trade_id: u64) -> TradeSummary {
+        let trade = Self::load_trade(&env, &DataKey::Trade(trade_id));
+        TradeSummary {
+            trade_id: trade.trade_id,
+            buyer: trade.buyer,
+            seller: trade.seller,
+            token: trade.token,
+            amount: trade.amount,
+            status: trade.status,
+            created_at: trade.created_at,
+            updated_at: trade.updated_at,
+            expires_at: trade.expires_at,
+        }
+    }
+
+    /// Read-only getter for the buyer/seller pair of a trade.
+    pub fn get_trade_parties(env: Env, trade_id: u64) -> (Address, Address) {
+        let trade = Self::load_trade(&env, &DataKey::Trade(trade_id));
+        (trade.buyer, trade.seller)
+    }
+
+    /// Read-only getter for a trade's optional expiry deadline.
+    pub fn get_trade_deadline(env: Env, trade_id: u64) -> Option<u64> {
+        let trade = Self::load_trade(&env, &DataKey::Trade(trade_id));
+        trade.expires_at
     }
 
     /// Returns the chronological list of stored events for a trade.
