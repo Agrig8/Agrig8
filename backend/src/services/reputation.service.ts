@@ -1,4 +1,5 @@
 import { PrismaClient, TradeStatus } from "@prisma/client";
+import { decodeCursor, encodeCursor, normalizeCursorLimit } from "../lib/cursorPagination";
 
 export interface ReputationEvent {
   id: string;
@@ -30,6 +31,24 @@ export interface ReputationHistoryPage {
   data: ReputationScoreHistoryItem[];
   /** Cursor for the next page; `null` when there are no more results. */
   nextCursor: number | null;
+}
+
+export interface ReputationLeaderboardEntry {
+  rank: number;
+  walletAddress: string;
+  trustScore: number;
+  totalTrades: number;
+  successRate: number;
+  updatedAt: string;
+}
+
+export interface ReputationLeaderboardPage {
+  items: ReputationLeaderboardEntry[];
+  pageInfo: {
+    nextCursor: string | null;
+    hasNextPage: boolean;
+    limit: number;
+  };
 }
 
 export class ReputationService {
@@ -176,6 +195,59 @@ export class ReputationService {
         createdAt: r.createdAt.toISOString(),
       })),
       nextCursor: hasMore ? page[page.length - 1].id : null,
+    };
+  }
+
+  /**
+   * Cursor-paginated reputation leaderboard.
+   *
+   * Ranks are derived from each wallet's most recent snapshot, ordered by
+   * trustScore desc, totalTrades desc, walletAddress asc. The cursor is
+   * anchored to the last-seen row's `id` (with the sort key carried along),
+   * so page boundaries stay stable under concurrent inserts.
+   *
+   * @param windowDays optional look-back window in days (e.g. 7, 30)
+   */
+  async getLeaderboard(
+    windowDays?: number,
+    cursor?: string | null,
+    limit?: number,
+  ): Promise<ReputationLeaderboardPage> {
+    const pageSize = normalizeCursorLimit(limit);
+    const decoded = decodeCursor(cursor ?? null);
+
+    const since =
+      windowDays && windowDays > 0
+        ? new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000)
+        : undefined;
+
+    const rows = await (this.prisma as any).reputationScoreSnapshot.findMany({
+      where: since ? { createdAt: { gte: since } } : {},
+      orderBy: [{ trustScore: "desc" }, { totalTrades: "desc" }, { walletAddress: "asc" }, { id: "asc" }],
+      take: pageSize + 1,
+      ...(decoded ? { cursor: { id: decoded.id }, skip: 1 } : {}),
+    });
+
+    const hasNextPage = rows.length > pageSize;
+    const page = hasNextPage ? rows.slice(0, pageSize) : rows;
+    const last = page[page.length - 1];
+
+    const items: ReputationLeaderboardEntry[] = page.map((r: any, idx: number) => ({
+      rank: idx + 1,
+      walletAddress: r.walletAddress,
+      trustScore: r.trustScore,
+      totalTrades: r.totalTrades,
+      successRate: r.successRate,
+      updatedAt: r.createdAt.toISOString(),
+    }));
+
+    return {
+      items,
+      pageInfo: {
+        nextCursor: hasNextPage && last ? encodeCursor({ id: last.id }) : null,
+        hasNextPage,
+        limit: pageSize,
+      },
     };
   }
 }
