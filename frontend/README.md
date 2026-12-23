@@ -28,6 +28,17 @@ This folder is the user-facing interface for buyers, sellers, and mediators inte
 - Stellar wallet integration via Freighter
 - Privacy-first analytics instrumentation
 
+## PWA Service Worker & Offline Fallback
+
+The app registers `/sw.js` from `src/components/RegisterSW.tsx` using the lifecycle in `src/lib/register-sw.ts`:
+
+1. Registration runs once the page has loaded (or immediately if the document is already complete) and is a no-op in unsupported browsers.
+2. On install, the worker precaches the shell, manifest, and `/offline.html`. It does **not** call `skipWaiting()` automatically, so updated builds wait until the user chooses to apply them.
+3. When an installed worker is waiting and a page is already controlled, `RegisterSW` shows an accessible "Update available" prompt with **Reload to update** and **Later**.
+4. **Reload to update** posts `{ type: "SKIP_WAITING" }` to the waiting worker; after activation the browser emits `controllerchange` and the page reloads onto the new version. **Later** dismisses the prompt without activating the waiting worker.
+5. During offline navigation (`request.mode === "navigate"`), the worker serves a cached copy of the requested page when available, otherwise `/offline.html`, instead of a browser/network error. API caching remains network-first with the existing TTL behavior.
+6. `src/hooks/useOfflineBanner.ts` builds on `useOffline` to expose `status`, `showBanner`, and banner copy for offline/reconnecting states.
+
 ## Trade History Accessibility
 
 Trade history tables should use captions and scoped column or row headers so assistive technology can identify the data. On narrow screens, provide an accessible alternative that keeps all trade information available without requiring horizontal scrolling.
