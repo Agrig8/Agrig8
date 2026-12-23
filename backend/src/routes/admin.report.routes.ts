@@ -6,6 +6,7 @@ import { adminMiddleware } from "../middleware/admin.middleware";
 import { validateRequest } from "../middleware/validateRequest";
 import { AuthRequest } from "../services/auth.service";
 import { adminReportService } from "../services/adminReport.service";
+import { outboxRedeliveryService } from "../services/outboxRedelivery.service";
 import { createWalletRateLimiter } from "../lib/rateLimit";
 import { RATE_LIMIT_CONFIG } from "../config/rateLimit";
 import { randomUUID } from "crypto";
@@ -134,6 +135,27 @@ export function createAdminReportRouter(): Router {
         }
         const rows = await adminReportService.query(saved.filter);
         res.status(200).json({ filterId: saved.id, filterName: saved.name, rows, count: rows.length });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  /**
+   * GET /api/admin/reports/redeliveries
+   *
+   * Return manual outbox/DLQ redelivery counts so operators can see
+   * redelivery activity alongside existing admin metrics.
+   */
+  router.get(
+    "/api/admin/reports/redeliveries",
+    authMiddleware,
+    adminMiddleware,
+    adminRateLimit,
+    async (req: AuthRequest, res: Response, next) => {
+      try {
+        const summary = await outboxRedeliveryService.getRedeliveryCounts();
+        res.status(200).json(summary);
       } catch (err) {
         next(err);
       }

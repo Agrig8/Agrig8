@@ -203,3 +203,148 @@ describe("redactPii — extended denylist (issue #43)", () => {
     expect(result.city).toBe("[REDACTED]");
   });
 });
+
+describe("redactPii — additional PII fields (issue #302)", () => {
+  // Fixture enumerating every newly redacted denylisted field name.
+  const NEW_DENYLISTED_FIELDS: Record<string, string> = {
+    // Device identifiers (deviceContext)
+    deviceId: "device-7f3a9c",
+    deviceFingerprint: "fp_9c1e2b7d4a",
+    deviceToken: "devtok_abc123",
+    pushToken: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+    advertisingId: "38400000-8cf0-11bd-b23e-10b96e40000d",
+    idfa: "6D92078A-8246-4BA4-AE5B-76104861E7DC",
+    androidId: "9774d56d682e549c",
+    imei: "356938035643809",
+    imsi: "310150123456789",
+    macAddress: "00:1A:2B:3C:4D:5E",
+    ipAddress: "203.0.113.42",
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)",
+    // Phone numbers
+    phone: "+14155552671",
+    mobileNumber: "+2348012345678",
+    contactPhone: "+442071838750",
+    whatsappNumber: "+15551234567",
+    // Webhook payload bodies and headers
+    webhookPayload: '{"event":"transfer.completed","data":{"email":"x@example.com"}}',
+    webhookBody: '{"event":"transfer.completed"}',
+    rawBody: '{"event":"transfer.completed"}',
+    payloadBody: '{"event":"transfer.completed"}',
+    webhookHeaders: { "x-signature": "abc123", authorization: "Bearer token" },
+    requestHeaders: { cookie: "session=abc" },
+    headers: { "x-api-key": "test-api-key" },
+    // Dispute note free text
+    disputeNote: "Buyer says seller can be reached at jane.doe@example.com or +2348012345678",
+    disputeNotes: "Call 555-987-6543 to resolve",
+    resolutionNote: "Refund sent to alice@example.com",
+  };
+
+  it("redacts every newly denylisted field name", () => {
+    const result = redactPii(NEW_DENYLISTED_FIELDS) as Record<string, unknown>;
+    for (const key of Object.keys(NEW_DENYLISTED_FIELDS)) {
+      expect(result[key]).toBe("[REDACTED]");
+    }
+  });
+
+  it("redacts device context objects recursively", () => {
+    const input = {
+      deviceContext: {
+        deviceId: "device-7f3a9c",
+        platform: "ios",
+        osVersion: "17.0",
+        ipAddress: "203.0.113.42",
+        pushToken: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+        nested: [{ imei: "356938035643809", macAddress: "00:1A:2B:3C:4D:5E" }],
+      },
+    };
+
+    const result = redactPii(input) as typeof input;
+    const serialized = JSON.stringify(result);
+
+    expect(serialized).not.toContain("device-7f3a9c");
+    expect(serialized).not.toContain("203.0.113.42");
+    expect(serialized).not.toContain("ExponentPushToken");
+    expect(serialized).not.toContain("356938035643809");
+    expect(serialized).not.toContain("00:1A:2B:3C:4D:5E");
+    expect(result.deviceContext.platform).toBe("ios");
+    expect(result.deviceContext.osVersion).toBe("17.0");
+  });
+
+  it("redacts webhook payload bodies and headers logged by inbound webhook routes", () => {
+    const input = {
+      route: "POST /webhooks/inbound",
+      webhookPayload: {
+        event: "transfer.completed",
+        data: {
+          amount: "100.00",
+          sender: { email: "sender@example.com", phone: "+14155552671" },
+          recipients: [{ email: "recipient@example.com", deviceId: "device-7f3a9c" }],
+        },
+      },
+      webhookHeaders: {
+        "x-signature": "abc123",
+        authorization: "Bearer test-token",
+        "content-type": "application/json",
+      },
+      status: 200,
+    };
+
+    const result = redactPii(input) as typeof input;
+    const serialized = JSON.stringify(result);
+
+    expect(serialized).not.toContain("sender@example.com");
+    expect(serialized).not.toContain("recipient@example.com");
+    expect(serialized).not.toContain("+14155552671");
+    expect(serialized).not.toContain("device-7f3a9c");
+    expect(serialized).not.toContain("abc123");
+    expect(serialized).not.toContain("Bearer test-token");
+    expect(result.route).toBe("POST /webhooks/inbound");
+    expect(result.status).toBe(200);
+  });
+
+  it("scrubs emails and phones embedded in dispute note free text", () => {
+    const input = {
+      disputeId: "D-42",
+      disputeNote: "Buyer says seller can be reached at jane.doe@example.com or +2348012345678",
+      disputeNotes: ["Call 555-987-6543 to resolve", "Refund sent to alice@example.com"],
+    };
+
+    const result = redactPii(input) as typeof input;
+    const serialized = JSON.stringify(result);
+
+    expect(serialized).not.toContain("jane.doe@example.com");
+    expect(serialized).not.toContain("+2348012345678");
+    expect(serialized).not.toContain("555-987-6543");
+    expect(serialized).not.toContain("alice@example.com");
+    expect(result.disputeId).toBe("D-42");
+  });
+
+  it("redacts nested arrays of device and webhook objects", () => {
+    const input = {
+      events: [
+        { webhookBody: '{"email":"a@example.com"}', deviceId: "device-1" },
+        { webhookBody: '{"email":"b@example.com"}', deviceId: "device-2" },
+      ],
+    };
+
+    const result = redactPii(input) as typeof input;
+    expect(result.events[0].webhookBody).toBe("[REDACTED]");
+    expect(result.events[0].deviceId).toBe("[REDACTED]");
+    expect(result.events[1].webhookBody).toBe("[REDACTED]");
+    expect(result.events[1].deviceId).toBe("[REDACTED]");
+  });
+
+  it("produces redacted output that the PII leak scanner does not flag", () => {
+    const { scanForPiiLeaks } = require("../lib/piiLeakScanner");
+    const input = {
+      deviceContext: { deviceId: "device-7f3a9c", ipAddress: "203.0.113.42" },
+      webhookPayload: { data: { email: "sender@example.com" } },
+      disputeNote: "Reach me at jane.doe@example.com or +2348012345678",
+    };
+
+    const redactedLine = JSON.stringify(redactPii(input));
+    const findings = scanForPiiLeaks(redactedLine);
+
+    expect(findings).toEqual([]);
+  });
+});

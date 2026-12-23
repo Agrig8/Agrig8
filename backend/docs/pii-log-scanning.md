@@ -29,8 +29,63 @@ and:
   regardless of what shape the value is.
 - Scrubs email/phone-shaped substrings out of every other string value, so
   PII embedded in free text (dispute notes, error messages) is caught too.
+- Recurses through nested objects and arrays (including objects inside
+  arrays, and arrays inside objects) so a denylisted field is redacted at any
+  depth — e.g. `webhookPayload.headers.authorization` or
+  `dispute.notes[0].body`. Circular references are handled without infinite
+  recursion.
 - Preserves everything else — ids, amounts, Stellar addresses, timestamps —
   untouched, so logs stay useful for debugging.
+
+### Full redaction field list
+
+Field names are matched after normalization (lowercase, non-letters
+stripped), so `phone_number`, `phoneNumber`, and `Phone-Number` all match
+`phonenumber`.
+
+**Identity & contact**
+
+- `email`, `emailAddress`, `contactEmail`, `buyerEmail`, `sellerEmail`,
+  `driverEmail`, `recipientEmail`
+- `phone`, `phoneNumber`, `mobileNumber`, `contactPhone`, `buyerPhone`,
+  `sellerPhone`, `driverPhone`, `recipientPhone`
+- `fullName`, `firstName`, `lastName`, `driverName`, `buyerName`,
+  `sellerName`, `recipientName`
+- `address`, `streetAddress`, `postalCode`, `zipCode`
+- `driverIdNumber`, `nationalId`, `passportNumber`, `taxId`, `ssn`
+
+**Credentials & secrets**
+
+- `password`, `passwordHash`, `newPassword`, `currentPassword`
+- `privateKey`, `secretKey`, `apiKey`, `accessToken`, `refreshToken`,
+  `authToken`, `sessionToken`, `authorization`, `cookie`, `setCookie`
+- `webhookSecret`, `signingSecret`, `clientSecret`
+
+**Device context** (from `lib/deviceContext.ts`)
+
+- `deviceId`, `deviceIdentifier`, `deviceFingerprint`, `deviceToken`,
+  `pushToken`, `installationId`, `advertisingId`, `idfa`, `androidId`
+- `ipAddress`, `clientIp`, `remoteAddress`, `userAgent`, `macAddress`
+- `latitude`, `longitude`, `geoLocation`, `locationCoordinates`
+
+**Webhook payloads & headers**
+
+- `webhookPayload`, `webhookBody`, `payloadBody`, `rawBody` — the whole
+  value is replaced, so nested PII inside a webhook body never reaches the
+  log sink.
+- `webhookHeaders`, `requestHeaders`, `headers` — replaced wholesale; the
+  individual header names below are also denylisted for the case where
+  headers are logged as a flat object:
+  `xApiKey`, `xSignature`, `xWebhookSignature`, `xAuthToken`,
+  `xForwardedFor`, `xRealIp`, `stripeSignature`, `svixSignature`
+
+**Dispute notes**
+
+- `disputeNote`, `disputeNotes`, `noteBody`, `noteText`, `freeText`,
+  `commentBody`, `messageBody` — replaced wholesale. Free-text fragments
+  that are *not* denylisted by name still have embedded emails and phone
+  numbers scrubbed by the pattern pass.
+=======
 
 This is wired into `appLogger` (the shared pino instance every service
 imports) via `hooks.logMethod`, pino's official hook for transforming
@@ -38,11 +93,21 @@ arguments before they're serialized. That makes it a single, global
 enforcement point — no call site has to remember to redact anything, and a
 new log call anywhere in the codebase is covered automatically.
 
-**Adding a new PII field**: add its normalized name (lowercase,
-non-letters stripped) to `PII_FIELD_DENYLIST` in `lib/logRedaction.ts`. Don't
-add generic names like `name` or `id` — they're used for many non-PII
-purposes and would gut log usefulness; use specific compounds instead
-(`driverName`, `buyerName`, ...).
+**Adding a new PII field**:
+
+1. Add its normalized name (lowercase, non-letters stripped) to
+   `PII_FIELD_DENYLIST` in `lib/logRedaction.ts`. Don't add generic names
+   like `name` or `id` — they're used for many non-PII purposes and would gut
+   log usefulness; use specific compounds instead (`driverName`,
+   `buyerName`, ...).
+2. If the field is a container (a payload, header bag, or note body), add it
+   to the wholesale-replace list so nested content is dropped entirely.
+3. Add a matching detection pattern to `lib/piiLeakScanner.ts` so the runtime
+   scanner flags legacy raw lines that still contain the field name (see
+   "Adding a scanner pattern" below).
+4. Add the field to the list above and a fixture case to
+   `__tests__/logRedaction.test.ts` in the same PR.
+=======
 
 ## 2. Enforcement tests
 
@@ -77,7 +142,34 @@ permanent leak.
   any finding — dispatches a `pii_log_leak_detected` alert via
   `AlertService` and logs a warning. Findings never include the leaked
   value itself, only its field path and pattern kind, so triaging an alert
-  doesn't re-expose the data.
+  doesn't re-expose the data. The worker's report groups findings by kind
+  (`findingsByKind`) and lists the distinct field paths (`affectedPaths`),
+  plus a per-kind count, so a single alert is actionable without dumping
+  raw lines.
+
+### Scanner finding kinds
+
+`scanForPiiLeaks` reports a `kind` for each finding:
+
+- `email` — an email-shaped substring in a string value.
+- `phone` — a phone-number-shaped substring in a string value.
+- `denylisted-field` — a JSON key whose normalized name is on
+  `PII_FIELD_DENYLIST` (e.g. `deviceId`, `phoneNumber`, `webhookPayload`).
+- `device-identifier` — a device identifier value (UUID-shaped device id,
+  push token, advertising id) appearing under a non-denylisted key.
+- `webhook-payload` — a raw webhook body/header fragment (e.g. a
+  `webhookPayload`/`headers` key or a signature header name) in a log line.
+- `dispute-note` — a dispute note free-text field carrying embedded
+  email/phone fragments.
+- `secret` — a credential-shaped value (private key, bearer token, API key).
+
+**Adding a scanner pattern**: add the pattern to the `LEAK_PATTERNS` table in
+`lib/piiLeakScanner.ts` with a new `kind`, a regex that matches the raw
+serialized form (not the redacted form), and a fixture line in
+`__tests__/piiLeakScanner.test.ts` asserting it is flagged while the
+corresponding redacted line is not. Keep patterns anchored enough to avoid
+false positives on ids, amounts, and Stellar addresses.
+=======
 - Scheduled weekly (Sundays 03:00 UTC) in `index.ts`, gated by
   `PII_SCANNER_CRON_ENABLED` (default `true`).
 
@@ -96,9 +188,12 @@ unchanged.
    leaked value.
 2. Add the field to `PII_FIELD_DENYLIST` in `lib/logRedaction.ts` if it's a
    structured field, or investigate the call site if it's free text that
-   the pattern pass should have caught but didn't.
+   the pattern pass should have caught but didn't. If the scanner missed it
+   entirely, add a pattern to `LEAK_PATTERNS` in `lib/piiLeakScanner.ts`.
 3. Add a regression case to `__tests__/logRedaction.test.ts` covering the
-   field/shape that leaked.
+   field/shape that leaked, and a scanner fixture to
+   `__tests__/piiLeakScanner.test.ts`.
+=======
 4. If the leak reached a real log sink (not just this sample), follow the
    incident process in
    [docs/runbooks/incident-response.md](../../docs/runbooks/incident-response.md)
@@ -126,5 +221,9 @@ don't yet catch.
   the specific fields you need to debug. Every extra field is another
   chance to carry PII into a log you didn't expect to.
 - **If you add a new PII-bearing field to a schema**, add it to
-  `PII_FIELD_DENYLIST` in the same PR — don't rely on the weekly scanner to
-  catch it after the fact.
+  `PII_FIELD_DENYLIST` (and `LEAK_PATTERNS` if it needs detection) in the
+  same PR — don't rely on the weekly scanner to catch it after the fact.
+- **Don't log whole webhook payloads or header bags.** They are denylisted
+  wholesale, but logging only the specific fields you need keeps logs useful
+  and avoids relying on the denylist.
+=======
