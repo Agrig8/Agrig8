@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Eye, ArrowDownToLine, ArrowUpFromLine, Link2, Check } from "lucide-react";
 import type { TradeStatus } from "@/types/trade";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 
 export interface TradeListItemProps {
   tradeId: string;
@@ -158,5 +159,166 @@ export function TradeListItem({
         )}
       </div>
     </div>
+  );
+}
+
+export interface TradeListTableProps {
+  /** Trades to render in an accessible sortable data table. */
+  items: ReadonlyArray<TradeListItemProps>;
+  /** Accessible caption for the trade table. */
+  caption?: string;
+  /** Active filter label announced in the table live region. */
+  filterSummary?: string;
+  /** Optional empty state when `items` is empty. */
+  emptyState?: React.ReactNode;
+}
+
+function parseAmountForSort(amountCngn: string): number {
+  const numeric = parseFloat(amountCngn.replace(/,/g, ""));
+  return Number.isFinite(numeric) ? numeric : 0;
+}
+
+/**
+ * Accessible tabular view for `TradeListItemProps` records built on `DataTable`.
+ * Exposes a table caption, `scope="col"` / `scope="row"` headers, keyboard-operable
+ * sorting with `aria-sort`, and polite live-region result-count announcements.
+ */
+export function TradeListTable({
+  items,
+  caption = "Trades list",
+  filterSummary,
+  emptyState,
+}: TradeListTableProps) {
+  const columns = useMemo<DataTableColumn<TradeListItemProps>[]>(
+    () => [
+      {
+        id: "commodity",
+        header: "Commodity",
+        sortable: true,
+        isRowHeader: true,
+        sortAccessor: (row) => row.commodity,
+        cell: (row) => (
+          <button
+            type="button"
+            onClick={row.onView}
+            className="font-medium text-text-primary hover:text-gold hover:underline underline-offset-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded"
+          >
+            {row.commodity}
+          </button>
+        ),
+      },
+      {
+        id: "tradeId",
+        header: "Trade ID",
+        sortable: true,
+        sortAccessor: (row) => row.tradeId,
+        cell: (row) => (
+          <span className="font-mono text-text-muted text-xs">{row.tradeId}</span>
+        ),
+      },
+      {
+        id: "counterparty",
+        header: "Counterparty",
+        sortable: true,
+        sortAccessor: (row) => row.counterparty.address,
+        cell: (row) => (
+          <span className="inline-flex items-center gap-2">
+            <span className="bg-white/5 text-teal text-xs px-2 py-0.5 rounded">
+              {row.counterparty.role}
+            </span>
+            <span className="font-mono text-text-muted text-xs">
+              {truncateAddress(row.counterparty.address)}
+            </span>
+          </span>
+        ),
+      },
+      {
+        id: "amount",
+        header: "Amount",
+        sortable: true,
+        sortAccessor: (row) => parseAmountForSort(row.amountCngn),
+        cell: (row) => (
+          <span className="text-text-primary font-semibold">
+            {row.amountCngn}{" "}
+            <span className="text-text-muted font-normal">cNGN</span>
+          </span>
+        ),
+      },
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        sortAccessor: (row) => row.status,
+        cell: (row) => {
+          const style = STATUS_STYLES[row.status] ?? STATUS_STYLES["DRAFT"];
+          return (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tracking-wide ${style}`}
+            >
+              <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />
+              {row.status}
+            </span>
+          );
+        },
+      },
+      {
+        id: "createdAt",
+        header: "Created",
+        sortable: true,
+        sortAccessor: (row) => new Date(row.createdAt).getTime(),
+        cell: (row) => (
+          <span className="text-text-muted text-xs">{row.createdAt}</span>
+        ),
+      },
+      {
+        id: "actions",
+        header: "Actions",
+        cell: (row) => (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={row.onView}
+              type="button"
+              aria-label={`View trade ${row.tradeId}`}
+              className="p-1.5 rounded-lg border border-border-default text-text-muted hover:border-border-hover hover:text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+              <Eye aria-hidden="true" className="w-4 h-4" />
+            </button>
+            {row.onDeposit && (
+              <button
+                onClick={row.onDeposit}
+                type="button"
+                aria-label={`Deposit for trade ${row.tradeId}`}
+                className="p-1.5 rounded-lg border border-border-default text-text-muted hover:border-emerald/40 hover:text-emerald transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                <ArrowDownToLine aria-hidden="true" className="w-4 h-4" />
+              </button>
+            )}
+            {row.onWithdraw && (
+              <button
+                onClick={row.onWithdraw}
+                type="button"
+                aria-label={`Withdraw for trade ${row.tradeId}`}
+                className="p-1.5 rounded-lg border border-border-default text-text-muted hover:border-status-danger/40 hover:text-status-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+              >
+                <ArrowUpFromLine aria-hidden="true" className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
+
+  return (
+    <DataTable
+      caption={caption}
+      columns={columns}
+      data={items}
+      keyExtractor={(row) => row.tradeId}
+      itemLabel={{ singular: "trade", plural: "trades" }}
+      filterSummary={filterSummary}
+      emptyState={emptyState}
+    />
   );
 }

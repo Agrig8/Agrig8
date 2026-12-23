@@ -156,3 +156,19 @@ The implementation is being handled by an autonomous workflow that will:
 - Each issue will be implemented following the repository's existing patterns
 - Tests will be added/updated for each change
 - Documentation will be updated where behavior changes
+
+---
+
+## Issue #326: Accessible Trade, Streams, and Admin Audit Data Tables
+
+### Objective
+Make tabular data views across trades, streams, and admin audit history fully accessible with semantic captions, `scope="col"` / `scope="row"` headers, keyboard-operable sorting with `aria-sort`, and polite `aria-live` result-count announcements.
+
+### Implementation
+- Added shared `DataTable` primitive (`frontend/src/components/ui/DataTable.tsx`) exported from `frontend/src/components/ui/index.ts`.
+- Added `TradeListTable` in `frontend/src/components/trade/TradeListItem.tsx` (preserving `TradeListItem` compatibility).
+- Refactored `frontend/src/app/trades/page.tsx`, `frontend/src/app/streams/page.tsx`, and `frontend/src/app/admin/audit/page.tsx` to use `DataTable`.
+
+### Testing
+- Added component unit tests in `frontend/src/components/ui/__tests__/DataTable.test.tsx` covering captions, scoped headers, keyboard sort toggling (`aria-sort`, row reordering), and live-region announcements.
+- Extended blocking axe suites in `frontend/src/__tests__/accessibility/components.axe.test.tsx` and `frontend/src/__tests__/accessibility/routes.axe.test.tsx` for `DataTable`, `TradeListTable`, `/trades`, and `/streams`.

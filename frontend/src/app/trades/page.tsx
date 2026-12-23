@@ -1,15 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { useAnalytics } from "@/components/AnalyticsProvider";
 import { useToast } from "@/hooks/useToast";
 import { api, ApiError, TradeResponse } from "@/lib/api";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { Button } from "@/components/ui/Button";
 import { NavButton } from "@/components/ui/Navigation";
-import { VirtualizedList } from "@/components/ui/VirtualizedList";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 type TradeStatus = "all" | "active" | "pending" | "completed" | "disputed";
@@ -34,7 +33,19 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const PAGE_SIZE = 100;
-const ROW_HEIGHT = 52;
+
+function formatDate(dateString: string) {
+  return new Date(dateString).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function formatAddress(address: string) {
+  if (address.length <= 12) return address;
+  return `${address.slice(0, 6)}...${address.slice(-4)}`;
+}
 
 function TradesTableSkeleton() {
   return (
@@ -124,18 +135,71 @@ export default function TradesPage() {
     setPage(1);
   }
 
-  function formatDate(dateString: string) {
-    return new Date(dateString).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  }
-
-  function formatAddress(address: string) {
-    if (address.length <= 12) return address;
-    return `${address.slice(0, 6)}...${address.slice(-4)}`;
-  }
+  const tradeColumns = useMemo<DataTableColumn<TradeResponse>[]>(
+    () => [
+      {
+        id: "tradeId",
+        header: "ID",
+        sortable: true,
+        isRowHeader: true,
+        sortAccessor: (trade) => trade.tradeId,
+        cell: (trade) => (
+          <Link
+            href={`/trades/${trade.tradeId}`}
+            className="text-gold font-mono hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded"
+          >
+            {trade.tradeId.slice(0, 8)}...
+          </Link>
+        ),
+      },
+      {
+        id: "sellerAddress",
+        header: "Counterparty",
+        sortable: true,
+        sortAccessor: (trade) => trade.sellerAddress,
+        cell: (trade) => (
+          <span className="text-text-secondary font-mono">
+            {formatAddress(trade.sellerAddress)}
+          </span>
+        ),
+      },
+      {
+        id: "amountCngn",
+        header: "Amount",
+        sortable: true,
+        sortAccessor: (trade) => {
+          const parsed = parseFloat(String(trade.amountCngn).replace(/,/g, ""));
+          return Number.isFinite(parsed) ? parsed : 0;
+        },
+        cell: (trade) => (
+          <span className="text-text-primary">{trade.amountCngn} cNGN</span>
+        ),
+      },
+      {
+        id: "status",
+        header: "Status",
+        sortable: true,
+        sortAccessor: (trade) => trade.status,
+        cell: (trade) => (
+          <span
+            className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}
+          >
+            {trade.status}
+          </span>
+        ),
+      },
+      {
+        id: "createdAt",
+        header: "Created",
+        sortable: true,
+        sortAccessor: (trade) => new Date(trade.createdAt).getTime(),
+        cell: (trade) => (
+          <span className="text-text-secondary">{formatDate(trade.createdAt)}</span>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
     <div className="px-6 py-8 max-w-6xl mx-auto">
@@ -176,31 +240,32 @@ export default function TradesPage() {
             Info
           </button>
         </div>
-        <Link href="/trades/create">
-          <Button variant="primary">Create Trade</Button>
+        <Link
+          href="/trades/create"
+          className="inline-flex items-center justify-center font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-gold focus-visible:outline-offset-2 bg-gold text-text-inverse hover:bg-gold-hover px-4 py-2 text-sm rounded-md"
+        >
+          Create Trade
         </Link>
       </div>
 
       {/* Filter tabs */}
-      <div className="mb-6" role="tablist" aria-label="Trade filters">
-        <div className="flex items-center gap-2">
-          {FILTERS.map((filter) => {
-            const isActive = activeFilter === filter.value;
+      <div className="mb-6 flex items-center gap-2" role="tablist" aria-label="Trade filters">
+        {FILTERS.map((filter) => {
+          const isActive = activeFilter === filter.value;
 
-            return (
-              <NavButton
-                key={filter.value}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => handleFilter(filter.value)}
-                isActive={isActive}
-              >
-                {filter.label}
-              </NavButton>
-            );
-          })}
-        </div>
+          return (
+            <NavButton
+              key={filter.value}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => handleFilter(filter.value)}
+              isActive={isActive}
+            >
+              {filter.label}
+            </NavButton>
+          );
+        })}
       </div>
 
       {/* Loading state */}
@@ -238,8 +303,11 @@ export default function TradesPage() {
                 title="No trades yet"
                 description="Get started by creating your first trade to begin settling agricultural transactions securely on the blockchain."
                 action={
-                  <Link href="/trades/create">
-                    <Button variant="primary" size="lg">Create Your First Trade</Button>
+                  <Link
+                    href="/trades/create"
+                    className="inline-flex items-center justify-center font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-gold focus-visible:outline-offset-2 bg-gold text-text-inverse hover:bg-gold-hover px-6 py-3 text-sm rounded-lg"
+                  >
+                    Create Your First Trade
                   </Link>
                 }
                 className="py-20"
@@ -248,46 +316,17 @@ export default function TradesPage() {
           ) : (
             <>
               {/* Desktop table (md+) */}
-              <div className="hidden md:block rounded-lg border border-border-default overflow-hidden shadow-elev-1">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border-default bg-surface-1">
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">ID</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Counterparty</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Amount</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Status</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Created</th>
-                    </tr>
-                  </thead>
-                </table>
-                <VirtualizedList
-                  items={trades}
-                  rowHeight={ROW_HEIGHT}
-                  maxHeight={Math.min(trades.length * ROW_HEIGHT, 600)}
-                  keyExtractor={(trade) => trade.tradeId}
-                  renderItem={(trade, i) => (
-                    <div
-                      className={`grid grid-cols-5 gap-4 px-4 py-3 border-b border-border-default last:border-0 hover:bg-surface-2 transition-colors ${
-                        i % 2 === 0 ? "bg-surface-0" : "bg-surface-1"
-                      }`}
-                    >
-                      <div className="text-gold font-mono">
-                        <Link href={`/trades/${trade.tradeId}`} className="hover:underline underline-offset-4">
-                          {trade.tradeId.slice(0, 8)}...
-                        </Link>
-                      </div>
-                      <div className="text-text-secondary font-mono">{formatAddress(trade.sellerAddress)}</div>
-                      <div className="text-text-primary">{trade.amountCngn} cNGN</div>
-                      <div>
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
-                          {trade.status}
-                        </span>
-                      </div>
-                      <div className="text-text-secondary">{formatDate(trade.createdAt)}</div>
-                    </div>
-                  )}
-                />
-              </div>
+              <DataTable
+                className="hidden md:block"
+                caption="Agricultural escrow trades"
+                columns={tradeColumns}
+                data={trades}
+                keyExtractor={(trade) => trade.tradeId}
+                initialSort={{ columnId: "createdAt", direction: "desc" }}
+                itemLabel={{ singular: "trade", plural: "trades" }}
+                filterSummary={activeFilter === "all" ? undefined : activeFilter}
+                testId="trades-data-table"
+              />
 
               {/* Mobile stacked cards (< md) — issue #39 */}
               <div className="md:hidden flex flex-col gap-3">
