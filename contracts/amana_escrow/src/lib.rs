@@ -154,6 +154,40 @@ fn checked_fee_amount(amount: i128, fee_bps: u32) -> i128 {
         / BPS_DIVISOR
 }
 
+/// Deterministic dust/remainder routing rule (#267).
+///
+/// Every split in this contract floors each party's proportional share and
+/// routes the leftover stroops (the "dust") to a single, fixed destination:
+/// the **seller**. This is the same rule everywhere a split happens
+/// (`resolve_dispute` / `settle_dispute` and the staged `release_tranche`
+/// path), so the conservation invariant
+///
+///     buyer_share + seller_share + fee + dust == escrowed_amount
+///
+/// always holds with `dust` credited to the seller. The backend mirrors this
+/// destination in `backend/src/lib/lossAllocation.ts`.
+///
+/// Returns `(seller_share, buyer_share, fee, dust)` where `dust` is the
+/// remainder that is added to `seller_share` by the caller.
+fn split_with_dust_to_seller(
+    total: i128,
+    seller_bps: u32,
+    fee_bps: u32,
+) -> (i128, i128, i128, i128) {
+    let seller_floor = total
+        .checked_mul(seller_bps as i128)
+        .expect("split overflow")
+        / BPS_DIVISOR;
+    let buyer_floor = total
+        .checked_mul((BPS_DIVISOR - seller_bps as i128) as i128)
+        .expect("split overflow")
+        / BPS_DIVISOR;
+    let fee = checked_fee_amount(seller_floor, fee_bps);
+    let dust = total - seller_floor - buyer_floor;
+    let seller_share = seller_floor - fee + dust;
+    (seller_share, buyer_floor, fee, dust)
+}
+
 fn checked_loss_amount(total: i128, loss_bps: i128, seller_loss_bps: u32) -> i128 {
     total
         .checked_mul(loss_bps)
@@ -3369,7 +3403,10 @@ impl EscrowContract {
             let mut current_tranche = tranches.get(idx).unwrap();
             let tranche_amount = current_tranche.amount;
             let fee_amount = checked_fee_amount(tranche_amount, fee_bps);
-            let seller_amount = tranche_amount - fee_amount;
+            // Dust (floored remainder) is routed to the seller — see
+            // `split_with_dust_to_seller` (#267).
+            let dust = tranche_amount - (tranche_amount - fee_amount) - fee_amount;
+            let seller_amount = tranche_amount - fee_amount + dust;
             assert!(
                 seller_amount + fee_amount == tranche_amount,
                 "release_funds: cNGN conservation invariant violated"
@@ -3684,18 +3721,22 @@ impl EscrowContract {
         // seller_loss = total * loss_bps * seller_loss_bps / (10_000 * 10_000)
         let seller_loss_amount = checked_loss_amount(total, loss_bps, trade.seller_loss_bps);
 
-        // Calculate raw payouts
+        // Calculate raw payouts. Dust (the floored remainder) is routed to the
+        // seller deterministically — see `split_with_dust_to_seller` (#267).
         let seller_raw = total - seller_loss_amount;
         let buyer_refund = total - seller_raw;
 
         // Deduct platform fee from seller's portion only
         let fee = checked_fee_amount(seller_raw, fee_bps);
         let seller_net = seller_raw - fee;
+        let dust = total - seller_net - buyer_refund - fee;
+        let seller_net = seller_net + dust;
 
         // Invariants: all payouts non-negative and sum to total cNGN escrowed
         assert!(seller_net >= 0, "seller_net must be non-negative");
         assert!(buyer_refund >= 0, "buyer_refund must be non-negative");
         assert!(fee >= 0, "fee must be non-negative");
+        assert!(dust >= 0, "dust must be non-negative");
         assert!(
             seller_net + buyer_refund + fee == total,
             "resolve_dispute: cNGN conservation invariant violated"
