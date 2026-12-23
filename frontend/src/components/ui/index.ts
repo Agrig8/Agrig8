@@ -50,3 +50,11 @@ export type {
   ConfirmActionModalProps,
   ConfirmVariant,
 } from "./ConfirmActionModal";
+export { DataTable } from "./DataTable";
+export type {
+  DataTableColumn,
+  DataTableProps,
+  SortDirection,
+  SortState,
+  SortableValue,
+} from "./DataTable";

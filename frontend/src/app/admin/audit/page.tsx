@@ -14,10 +14,9 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
 import { SkeletonList } from "@/components/ui/SkeletonList";
 import { Button } from "@/components/ui/Button";
-import { VirtualizedList } from "@/components/ui/VirtualizedList";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 
 const PAGE_SIZE = 20;
-const AUDIT_ROW_HEIGHT = 120;
 
 function formatTimestamp(dateString: string): string {
   return new Date(dateString).toLocaleString("en-US", {
@@ -170,6 +169,72 @@ export default function AdminAuditHistoryPage() {
 
   const hasActiveFilters = Boolean(filters.actor || filters.action || filters.date);
 
+  const filterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (filters.actor) parts.push(`actor "${filters.actor}"`);
+    if (filters.action) parts.push(`action "${formatAction(filters.action)}"`);
+    if (filters.date) parts.push(`date ${filters.date}`);
+    return parts.length > 0 ? parts.join(", ") : undefined;
+  }, [filters.actor, filters.action, filters.date]);
+
+  const auditColumns = useMemo<DataTableColumn<AdminAuditEntry>[]>(
+    () => [
+      {
+        id: "action",
+        header: "Action",
+        sortable: true,
+        isRowHeader: true,
+        sortAccessor: (entry) => formatAction(entry.action),
+        cell: (entry) => (
+          <span className="font-semibold text-text-primary">
+            {formatAction(entry.action)}
+          </span>
+        ),
+      },
+      {
+        id: "actorAddress",
+        header: "Actor",
+        sortable: true,
+        sortAccessor: (entry) => entry.actorAddress,
+        cell: (entry) => (
+          <span className="font-mono text-xs text-text-secondary">
+            {entry.actorAddress}
+          </span>
+        ),
+      },
+      {
+        id: "targetReference",
+        header: "Reference",
+        sortable: true,
+        sortAccessor: (entry) => entry.targetReference ?? "",
+        cell: (entry) => (
+          <span className="font-mono text-xs text-text-secondary">
+            {entry.targetReference ?? "—"}
+          </span>
+        ),
+      },
+      {
+        id: "note",
+        header: "Note",
+        cell: (entry) => (
+          <span className="text-sm text-text-secondary">{entry.note ?? "—"}</span>
+        ),
+      },
+      {
+        id: "createdAt",
+        header: "Timestamp",
+        sortable: true,
+        sortAccessor: (entry) => new Date(entry.createdAt).getTime(),
+        cell: (entry) => (
+          <span className="text-sm text-text-secondary whitespace-nowrap">
+            {formatTimestamp(entry.createdAt)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
   const updateFilters = useCallback(
     (nextFilters: AdminAuditFilters) => {
       const params = serializeAuditFilters(searchParams, nextFilters);
@@ -281,12 +346,15 @@ export default function AdminAuditHistoryPage() {
         </div>
       </div>
 
-      <VirtualizedList
-        items={filteredEntries}
-        rowHeight={AUDIT_ROW_HEIGHT}
-        maxHeight={Math.min(filteredEntries.length * AUDIT_ROW_HEIGHT, 600)}
+      <DataTable
+        caption="Admin action audit history"
+        columns={auditColumns}
+        data={filteredEntries}
         keyExtractor={(entry) => String(entry.id)}
-        isEmpty={filteredEntries.length === 0}
+        initialSort={{ columnId: "createdAt", direction: "desc" }}
+        itemLabel={{ singular: "audit entry", plural: "audit entries" }}
+        filterSummary={filterSummary}
+        testId="admin-audit-data-table"
         emptyState={
           hasActiveFilters ? (
             <EmptyState
@@ -294,36 +362,9 @@ export default function AdminAuditHistoryPage() {
               description="Try clearing one or more filters to view more audit entries."
             />
           ) : (
-            <div className="text-center py-12 text-text-secondary">No admin actions recorded yet</div>
+            <div className="text-center py-6 text-text-secondary">No admin actions recorded yet</div>
           )
         }
-        renderItem={(entry) => (
-          <div className="p-6 bg-bg-elevated rounded-lg border border-border-default mb-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3 mb-2">
-                  <span className="text-lg font-semibold text-text-primary">
-                    {formatAction(entry.action)}
-                  </span>
-                </div>
-                <div className="text-sm text-text-secondary mb-1">
-                  Admin: {entry.actorAddress}
-                </div>
-                {entry.targetReference && (
-                  <div className="text-sm text-text-secondary mb-1">
-                    Reference: {entry.targetReference}
-                  </div>
-                )}
-                {entry.note && (
-                  <div className="text-sm text-text-secondary mb-1">Note: {entry.note}</div>
-                )}
-              </div>
-              <div className="text-sm text-text-secondary whitespace-nowrap">
-                {formatTimestamp(entry.createdAt)}
-              </div>
-            </div>
-          </div>
-        )}
       />
 
       {totalPages > 1 && (
