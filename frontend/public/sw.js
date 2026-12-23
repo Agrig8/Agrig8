@@ -1,7 +1,9 @@
-const CACHE_NAME = "amana-cache-v1";
+const CACHE_NAME = "amana-cache-v2";
+const OFFLINE_URL = "/offline.html";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
+  OFFLINE_URL,
 ];
 
 const API_CACHE_NAME = "amana-api-cache-v1";
@@ -9,11 +11,14 @@ const API_CACHE_TTL_MS = 5 * 60 * 1000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
   );
-  self.skipWaiting();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -24,13 +29,18 @@ self.addEventListener("activate", (event) => {
           .filter((key) => key !== CACHE_NAME && key !== API_CACHE_NAME)
           .map((key) => caches.delete(key))
       );
-    })
+    }).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+
+  if (request.mode === "navigate") {
+    event.respondWith(handleNavigationRequest(request));
+    return;
+  }
+
   const url = new URL(request.url);
 
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/trades/")) {
@@ -50,14 +60,39 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(networkFirstWithCache(request));
 });
 
-async function cacheFirst(request: Request): Promise<Response> {
+async function handleNavigationRequest(request) {
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    const cachedPage = await caches.match(request);
+    if (cachedPage) return cachedPage;
+
+    const offlinePage = await caches.match(OFFLINE_URL);
+    if (offlinePage) return offlinePage;
+
+    return new Response(
+      '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>You are offline</title></head><body><main><h1>You are offline</h1><p>Check your connection and try again.</p></main></body></html>',
+      {
+        status: 503,
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      }
+    );
+  }
+}
+
+async function cacheFirst(request) {
   const cached = await caches.match(request);
   if (cached) return cached;
   try {
     const response = await fetch(request);
     if (response.ok) {
       const cache = await caches.open(CACHE_NAME);
-      cache.put(request, response.clone());
+      await cache.put(request, response.clone());
     }
     return response;
   } catch {
@@ -65,7 +100,7 @@ async function cacheFirst(request: Request): Promise<Response> {
   }
 }
 
-async function networkFirstWithCache(request: Request): Promise<Response> {
+async function networkFirstWithCache(request) {
   try {
     const response = await fetch(request);
     if (response.ok) {
