@@ -28,6 +28,28 @@ export function getDeadLetterQueue(sourceQueueName: string): Queue<DeadLetterEnt
 }
 
 /**
+ * Closes all lazily instantiated dead-letter queues and clears the registry.
+ * Called during graceful shutdown after workers have finished draining.
+ */
+export async function closeDeadLetterQueues(): Promise<void> {
+  const entries = Array.from(dlqQueues.entries());
+  dlqQueues.clear();
+
+  if (entries.length === 0) return;
+
+  const results = await Promise.allSettled(
+    entries.map(([, queue]) => queue.close()),
+  );
+  const failures = results.filter((r) => r.status === 'rejected');
+  if (failures.length > 0) {
+    appLogger.warn(
+      { count: failures.length },
+      'Some dead-letter queues failed to close cleanly',
+    );
+  }
+}
+
+/**
  * Wires a worker's `failed` event so jobs that have exhausted their retry
  * attempts land in a per-queue dead-letter queue with full failure context,
  * instead of silently vanishing into BullMQ's failed set.
