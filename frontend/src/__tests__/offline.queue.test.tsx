@@ -1,6 +1,8 @@
-import { act } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useOfflineQueueStore, type QueuedAction } from "@/stores/offlineQueueStore";
 import { generateIdempotencyKey } from "@/lib/idempotency";
+import { OfflineQueueBanner } from "@/components/layout/OfflineQueueBanner";
+import { ToastProvider } from "@/hooks/useToast";
 
 describe("Offline queue — draft trades survive refresh/restart and send after reconnect", () => {
   beforeEach(() => {
@@ -98,5 +100,112 @@ describe("Banner states accurate during transition windows", () => {
     // We test store directly instead of component mount complexity
     useOfflineQueueStore.getState().enqueue({ type: "create-trade", endpoint: "/trades", method: "POST", body: {} });
     expect(useOfflineQueueStore.getState().queue.length).toBe(1);
+  });
+});
+
+describe("OfflineQueueBanner component", () => {
+  const originalFetch = global.fetch;
+
+  const renderBanner = () =>
+    render(
+      <ToastProvider>
+        <OfflineQueueBanner />
+      </ToastProvider>,
+    );
+
+  const seedThree = () => {
+    useOfflineQueueStore.getState().enqueue({
+      type: "create-trade",
+      endpoint: "/trades",
+      method: "POST",
+      body: { amountUsdc: "100" },
+    });
+    useOfflineQueueStore.getState().enqueue({
+      type: "deposit",
+      endpoint: "/trades/trade-1/deposit",
+      method: "POST",
+      body: { amountUsdc: "50" },
+    });
+    useOfflineQueueStore.getState().enqueue({
+      type: "release",
+      endpoint: "/trades/trade-2/release",
+      method: "POST",
+      body: {},
+    });
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    useOfflineQueueStore.setState({ queue: [], isOnline: false, conflicts: [] });
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  it("renders '3 actions queued' from a seeded store", () => {
+    seedThree();
+    renderBanner();
+
+    expect(screen.getByText(/3 actions queued/i)).toBeInTheDocument();
+  });
+
+  it("announces the pending count to screen readers via an aria-live region", () => {
+    seedThree();
+    renderBanner();
+
+    const live = screen.getByRole("status");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent(/3 actions queued/i);
+  });
+
+  it("retry button triggers replay, dequeues items and emits a success toast", async () => {
+    seedThree();
+    const fetchMock = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    renderBanner();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /retry now/i }));
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+    await waitFor(() => {
+      expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
+    });
+    expect(await screen.findByText(/queued actions sent/i)).toBeInTheDocument();
+  });
+
+  it("renders trade-specific conflict copy with a link to the affected trade on 409", async () => {
+    useOfflineQueueStore.getState().enqueue({
+      type: "release",
+      endpoint: "/trades/trade-42/release",
+      method: "POST",
+      body: {},
+    });
+    const fetchMock = jest.fn(async () => ({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: "idempotency conflict" }),
+    }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    renderBanner();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /retry now/i }));
+    });
+
+    const link = await screen.findByRole("link", { name: /trade-42/i });
+    expect(link).toHaveAttribute("href", "/trades/trade-42");
+    expect(screen.getByText(/conflict/i)).toBeInTheDocument();
   });
 });

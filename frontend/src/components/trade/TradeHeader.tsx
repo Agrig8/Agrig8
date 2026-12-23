@@ -1,12 +1,21 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { FileText } from "lucide-react";
 import type { TradeDetail } from "@/types/trade";
 
 interface TradeHeaderProps {
   trade: TradeDetail;
 }
+
+const TERMINAL_STATUSES = new Set([
+  "SETTLED",
+  "COMPLETED",
+  "CANCELLED",
+  "CANCELED",
+  "CLOSED",
+]);
 
 const STATUS_STYLES: Record<string, string> = {
   "IN TRANSIT":
@@ -24,6 +33,9 @@ const STATUS_STYLES: Record<string, string> = {
 export function TradeHeader({ trade }: TradeHeaderProps) {
   const statusStyle =
     STATUS_STYLES[trade.status] ?? STATUS_STYLES["DRAFT"];
+  const isTerminal = TERMINAL_STATUSES.has(
+    String(trade.status ?? "").toUpperCase(),
+  );
 
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
@@ -75,6 +87,16 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
 
         {/* Action buttons */}
         <div className="flex gap-3 flex-shrink-0">
+          {isTerminal && (
+            <Link
+              href={`/trades/${trade.id}/receipt`}
+              aria-label={`View receipt for trade ${trade.id}`}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border-default text-text-secondary text-sm font-medium hover:border-border-hover hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-card transition-all"
+            >
+              <FileText className="w-4 h-4" aria-hidden="true" />
+              View Receipt
+            </Link>
+          )}
           <button className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border-default text-text-secondary text-sm font-medium hover:border-border-hover hover:text-text-primary transition-all">
             <FileText className="w-4 h-4" />
             View Contract
