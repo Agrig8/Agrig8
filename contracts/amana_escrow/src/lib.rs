@@ -1830,6 +1830,143 @@ impl EscrowContract {
         Self::bump_instance_ttl(&env);
     }
 
+    /// Queue a timelocked mediator add/remove operation (#258).
+    ///
+    /// `add == true` registers `mediator` with `weight`; `add == false` removes
+    /// it. The change only takes effect once `execute_mediator_change` is called
+    /// after the configured timelock delay, and may be cancelled in the meantime
+    /// via `cancel_queued_operation`.
+    pub fn queue_mediator_change(
+        env: Env,
+        mediator: Address,
+        weight: u32,
+        add: bool,
+    ) -> u64 {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .expect("Not initialized");
+        admin.require_auth();
+
+        assert!(
+            add || weight == 0,
+            "{}",
+            timelock_errors::INVALID_OPERATION
+        );
+
+        let config: TimelockConfig = env
+            .storage()
+            .instance()
+            .get(&DataKey::TimelockConfig)
+            .unwrap_or(TimelockConfig {
+                clawback_delay_seconds: 86400,
+                upgrade_delay_seconds: 604800,
+            });
+
+        let now = env.ledger().timestamp();
+        let execute_after = now + config.clawback_delay_seconds;
+        let operation_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextTimelockId)
+            .unwrap_or(0);
+
+        let operation_type = if add {
+            soroban_sdk::String::from_str(&env, "mediator_add")
+        } else {
+            soroban_sdk::String::from_str(&env, "mediator_remove")
+        };
+
+        let queued_op = QueuedOperation {
+            operation_id,
+            operation_type: operation_type.clone(),
+            payload: TimelockOpPayload::MediatorChange(TimelockMediatorChangeOp {
+                mediator: mediator.clone(),
+                weight,
+                add,
+            }),
+            queued_at: now,
+            execute_after,
+            executed: false,
+            cancelled: false,
+            admin: admin.clone(),
+        };
+
+        env.storage()
+            .persistent()
+            .set(&DataKey::TimelockOperation(operation_id), &queued_op);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextTimelockId, &(operation_id + 1));
+
+        TimelockOperationQueued {
+            operation_id,
+            operation_type,
+            queued_at: now,
+            execute_after,
+            admin,
+        }
+        .publish(&env);
+
+        Self::bump_instance_ttl(&env);
+        operation_id
+    }
+
+    /// Execute a previously queued mediator add/remove operation (#258).
+    pub fn execute_mediator_change(env: Env, operation_id: u64) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .expect("Not initialized");
+        admin.require_auth();
+
+        let key = DataKey::TimelockOperation(operation_id);
+        let mut queued_op: QueuedOperation = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .expect("operation not found");
+
+        let now = env.ledger().timestamp();
+        assert!(now >= queued_op.execute_after, "operation not ready for execution");
+        assert!(!queued_op.executed, "operation already executed");
+        assert!(!queued_op.cancelled, "operation has been cancelled");
+
+        if let TimelockOpPayload::MediatorChange(change) = queued_op.payload.clone() {
+            if change.add {
+                assert!(
+                    change.weight > 0,
+                    "{}",
+                    timelock_errors::INVALID_OPERATION
+                );
+                env.storage().persistent().set(
+                    &DataKey::Mediator(change.mediator.clone()),
+                    &MediatorInfo {
+                        address: change.mediator.clone(),
+                        weight: change.weight,
+                    },
+                );
+            } else {
+                env.storage()
+                    .persistent()
+                    .remove(&DataKey::Mediator(change.mediator.clone()));
+            }
+
+            queued_op.executed = true;
+            env.storage().persistent().set(&key, &queued_op);
+
+            TimelockOperationExecuted {
+                operation_id,
+                executed_at: now,
+            }
+            .publish(&env);
+        }
+
+        Self::bump_instance_ttl(&env);
+    }
+
     pub fn cancel_queued_operation(env: Env, operation_id: u64) {
         let admin: Address = env
             .storage()
