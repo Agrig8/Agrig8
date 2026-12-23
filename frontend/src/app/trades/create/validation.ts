@@ -1,5 +1,27 @@
 import { z } from "zod";
 import { StrKey } from "@stellar/stellar-sdk";
+import { CURRENCY_INPUT_CONFIG, parseCurrencyInput } from "@/lib/currencies";
+
+function hasValidPricePrecision(value: string, currency: string): boolean {
+  const config =
+    currency === "cNGN"
+      ? CURRENCY_INPUT_CONFIG.cNGN
+      : currency === "NGN"
+        ? CURRENCY_INPUT_CONFIG.NGN
+        : null;
+  if (!config) return true;
+  const parsed = parseCurrencyInput(value, {
+    locale: config.locale,
+    maxDecimals: config.decimals,
+    allowFraction: config.decimals > 0,
+  });
+  return Boolean(
+    parsed &&
+      !parsed.fractionNotAllowed &&
+      !parsed.tooManyFractionDigits &&
+      !parsed.clampedInteger,
+  );
+}
 
 export const step1Schema = z.object({
   commodity: z.string().min(1, "Select a commodity"),
@@ -30,6 +52,12 @@ export const step1Schema = z.object({
 }).refine(
   (data) => data.sellerAddress.trim() !== data.buyerAddress.trim(),
   { message: "Buyer and seller addresses must be different", path: ["buyerAddress"] }
+).refine(
+  (data) => hasValidPricePrecision(data.pricePerUnit, data.currency),
+  {
+    message: "Price precision is not valid for the selected currency",
+    path: ["pricePerUnit"],
+  },
 );
 
 export const step2Schema = z.object({

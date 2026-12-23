@@ -7,6 +7,7 @@ export type TradeData = {
   quantity: string;
   unit: string;
   pricePerUnit: string;
+  pricePerUnitMinorUnits?: string;
   currency: string;
   sellerAddress: string;
   buyerAddress: string;

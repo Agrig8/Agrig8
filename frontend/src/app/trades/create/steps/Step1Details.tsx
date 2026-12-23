@@ -1,15 +1,41 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
 import { formatNaira, formatNumber } from "@/lib/i18n";
-import { useTrade } from "../TradeContext";
+import { evaluateCurrencyInput, useCurrencyInput } from "@/hooks/useCurrencyInput";
+import { CurrencyInput } from "@/components/ui";
+import { STELLAR_ASSETS, type AssetInfo } from "@/lib/stellar/assets";
+import type { InputCurrencyCode } from "@/lib/currencies";
+import { useTrade, type TradeData } from "../TradeContext";
 import { validateStep1 } from "../validation";
 import { loadTemplates, type TradeTemplate } from "@/lib/tradeTemplates";
 
 const COMMODITIES = ["Maize", "Rice", "Sorghum", "Millet", "Cassava", "Yam", "Groundnut", "Soybean"];
 const UNITS = ["kg", "tonnes", "bags (50kg)", "bags (100kg)"];
 
-function TemplatePicker() {
+const PRICE_ASSETS: Record<InputCurrencyCode, AssetInfo> = {
+  NGN: { ...STELLAR_ASSETS.NGN, decimals: 0 },
+  cNGN: {
+    code: "cNGN",
+    symbol: "cNGN",
+    name: "cNGN (Naira stablecoin)",
+    decimals: 2,
+    type: "credit_alphanum4",
+  },
+};
+
+function evaluatePrice(value: string, currency: InputCurrencyCode) {
+  return evaluateCurrencyInput(value, {
+    asset: PRICE_ASSETS[currency],
+    currency,
+  });
+}
+
+function TemplatePicker({
+  onTemplateApplied,
+}: {
+  onTemplateApplied: (templateData: Partial<TradeData>) => void;
+}) {
   const { loadTemplate } = useTrade();
   const [templates] = useState<TradeTemplate[]>(() => loadTemplates());
   const [selected, setSelected] = useState("");
@@ -22,6 +48,7 @@ function TemplatePicker() {
     const template = templates.find((t) => t.id === id);
     if (template) {
       loadTemplate(template.data);
+      onTemplateApplied(template.data);
     }
     setSelected("");
   };
@@ -57,8 +84,48 @@ export default function Step1Details() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
+  const priceCurrency: InputCurrencyCode = data.currency === "cNGN" ? "cNGN" : "NGN";
+  const priceAsset = useMemo(() => PRICE_ASSETS[priceCurrency], [priceCurrency]);
+
+  const [priceText, setPriceText] = useState(data.pricePerUnit);
+
+  const handlePriceChange = (next: string) => {
+    setPriceText(next);
+    const evaluated = evaluatePrice(next, priceCurrency);
+    if (evaluated.isValid || evaluated.rawValue === "") {
+      update({
+        pricePerUnit: evaluated.rawValue,
+        pricePerUnitMinorUnits: evaluated.stroops ?? undefined,
+      });
+    }
+  };
+
+  const priceInput = useCurrencyInput({
+    asset: priceAsset,
+    currency: priceCurrency,
+    value: priceText,
+    onValueChange: handlePriceChange,
+  });
+
+  const handleTemplateApplied = (templateData: Partial<TradeData>) => {
+    const nextPrice = templateData.pricePerUnit;
+    if (nextPrice === undefined) return;
+    const nextCurrency: InputCurrencyCode =
+      templateData.currency === "cNGN" || templateData.currency === "NGN"
+        ? templateData.currency
+        : priceCurrency;
+    setPriceText(nextPrice);
+    const evaluated = evaluatePrice(nextPrice, nextCurrency);
+    if (evaluated.isValid || evaluated.rawValue === "") {
+      update({
+        pricePerUnit: evaluated.rawValue,
+        pricePerUnitMinorUnits: evaluated.stroops ?? undefined,
+      });
+    }
+  };
+
   const qty = parseFloat(data.quantity);
-  const price = parseFloat(data.pricePerUnit);
+  const price = priceInput.isValid ? parseFloat(priceInput.rawValue) : NaN;
   const totalValue = !isNaN(qty) && !isNaN(price) ? qty * price : NaN;
 
   const totalDisplay = isNaN(totalValue)
@@ -68,7 +135,8 @@ export default function Step1Details() {
       : `${formatNumber(totalValue, { maximumFractionDigits: 2 })} USDC`;
 
   const isQtyValid = data.quantity !== "" && !isNaN(qty) && qty > 0;
-  const isPriceValid = data.pricePerUnit !== "" && !isNaN(price) && price > 0;
+  const isPriceValid =
+    priceInput.isValid && priceInput.rawValue !== "" && !isNaN(price) && price > 0;
   const isAddressValid =
     data.sellerAddress !== "" &&
     StrKey.isValidEd25519PublicKey(data.sellerAddress.trim());
@@ -100,7 +168,7 @@ export default function Step1Details() {
 
   return (
     <div className="flex flex-col gap-6">
-      <TemplatePicker />
+      <TemplatePicker onTemplateApplied={handleTemplateApplied} />
 
       <div className="flex flex-col gap-1">
         <label htmlFor="commodity" className="text-sm text-text-secondary">Commodity</label>
@@ -163,33 +231,48 @@ export default function Step1Details() {
 
       <div className="flex gap-4">
         <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="price-per-unit" className="text-sm text-text-secondary">
-            Price per unit ({data.currency || "NGN"})
-          </label>
-          <input
+          <CurrencyInput
             id="price-per-unit"
-            type="number"
-            min="0"
+            label={`Price per unit (${data.currency || "NGN"})`}
+            value={priceInput.value}
+            onChange={(value) => {
+              priceInput.setValue(value);
+              setErrors((prev) => ({ ...prev, pricePerUnit: "" }));
+            }}
+            asset={priceAsset}
+            error={
+              priceInput.error ??
+              (errors.pricePerUnit && touched.pricePerUnit
+                ? errors.pricePerUnit
+                : null)
+            }
             placeholder="e.g. 450"
-            value={data.pricePerUnit}
-            aria-invalid={Boolean(errors.pricePerUnit && touched.pricePerUnit)}
-            aria-describedby={errors.pricePerUnit && touched.pricePerUnit ? "price-per-unit-error" : undefined}
-            onChange={(e) => { update({ pricePerUnit: e.target.value }); setErrors((prev) => ({ ...prev, pricePerUnit: "" })); }}
             onBlur={() => handleBlur("pricePerUnit")}
-            className="bg-bg-input border border-border-default rounded-md px-4 py-3 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
           />
-          {errors.pricePerUnit && touched.pricePerUnit && (
-            <p id="price-per-unit-error" role="alert" aria-live="polite" className="text-status-danger text-xs mt-1">
-              <span className="mr-1" aria-hidden="true">⚠</span>{errors.pricePerUnit}
-            </p>
-          )}
         </div>
         <div className="flex flex-col gap-1 w-28">
           <label htmlFor="currency" className="text-sm text-text-secondary">Currency</label>
           <select
             id="currency"
             value={data.currency}
-            onChange={(e) => update({ currency: e.target.value })}
+            onChange={(e) => {
+              const nextCurrency: InputCurrencyCode =
+                e.target.value === "cNGN" ? "cNGN" : "NGN";
+              if (priceText.trim() === "") {
+                update({ currency: nextCurrency });
+                return;
+              }
+              const evaluated = evaluatePrice(priceText, nextCurrency);
+              update({
+                currency: nextCurrency,
+                ...(evaluated.isValid || evaluated.rawValue === ""
+                  ? {
+                      pricePerUnit: evaluated.rawValue,
+                      pricePerUnitMinorUnits: evaluated.stroops ?? undefined,
+                    }
+                  : { pricePerUnitMinorUnits: undefined }),
+              });
+            }}
             className="bg-bg-input border border-border-default rounded-md px-4 py-3 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
           >
             <option value="NGN">NGN</option>
