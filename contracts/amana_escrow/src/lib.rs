@@ -1319,7 +1319,8 @@ impl EscrowContract {
         admin.require_auth();
         env.storage()
             .persistent()
-            .set(&DataKey::GuardianRegistry(guardian), &true);
+            .set(&DataKey::GuardianRegistry(guardian.clone()), &true);
+        GuardianAddedEvent { guardian, admin }.publish(&env);
         Self::bump_instance_ttl(&env);
     }
 
@@ -1333,7 +1334,8 @@ impl EscrowContract {
         admin.require_auth();
         env.storage()
             .persistent()
-            .remove(&DataKey::GuardianRegistry(guardian));
+            .remove(&DataKey::GuardianRegistry(guardian.clone()));
+        GuardianRemovedEvent { guardian, admin }.publish(&env);
         Self::bump_instance_ttl(&env);
     }
 
