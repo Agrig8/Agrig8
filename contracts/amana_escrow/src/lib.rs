@@ -80,7 +80,7 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 /// Events predating this constant (all v1 events) have a stable, locked shape
 /// documented in `src/tests/event_schema_tests.rs`. They are not retrofitted
 /// with this field to preserve backward compatibility with deployed listeners.
-pub const EVENT_SCHEMA_VERSION: u32 = 1;
+pub const EVENT_SCHEMA_VERSION: u32 = 2;
 
 /// Maximum single-trade escrow value in stroops (i128). Set to 1 trillion cNGN
 /// to guard against fat-finger amounts that would exhaust token supply.
@@ -387,6 +387,10 @@ pub struct ExtensionPolicyUpdatedEvent {
     pub max_extensions: u32,
     pub max_total_extension_secs: u64,
     pub schema_version: u32,
+    /// Policy in force before this update (#260).
+    pub old_max_extensions: u32,
+    /// Lifetime extension cap in force before this update (#260).
+    pub old_max_total_extension_secs: u64,
 }
 
 /// Emitted when seller submits hashed delivery manifest fields.
@@ -3341,6 +3345,10 @@ impl EscrowContract {
             "max_total_extension_secs exceeds the policy ceiling"
         );
 
+        // Capture the policy in force before overwriting it so the event alone
+        // reconstructs policy history (#260).
+        let previous = Self::get_extension_policy(env.clone());
+
         let policy = ExtensionPolicy {
             max_extensions,
             max_total_extension_secs,
@@ -3353,6 +3361,8 @@ impl EscrowContract {
             max_extensions,
             max_total_extension_secs,
             schema_version: EVENT_SCHEMA_VERSION,
+            old_max_extensions: previous.max_extensions,
+            old_max_total_extension_secs: previous.max_total_extension_secs,
         }
         .publish(&env);
         Self::bump_instance_ttl(&env);
