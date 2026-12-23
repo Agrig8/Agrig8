@@ -147,6 +147,42 @@ pub const MAX_FEE_BPS: u32 = 500;
 /// via [`EscrowContract::get_max_evidence_per_party`] instead of hardcoding it.
 pub const MAX_EVIDENCE_PER_PARTY: u32 = 10;
 
+/// Maximum number of release tranches a staged trade may be split into (#280).
+///
+/// Bounds the per-trade tranche vector so a caller cannot bloat persistent
+/// storage (and every later read's gas cost) with an unbounded list.
+pub const MAX_TRANCHES: u32 = 32;
+
+/// Validates a caller-supplied tranche list against the trade gross amount
+/// (#280). Shared by `create_staged_trade` and `set_trade_tranches` so both
+/// entry points enforce identical boundary rules:
+/// - non-empty and at most [`MAX_TRANCHES`] entries,
+/// - every entry strictly positive,
+/// - the sum equals `gross` exactly, computed with checked arithmetic so an
+///   adversarial list can never overflow or wrap.
+fn validate_tranches(env: &Env, tranches: &Vec<i128>, gross: i128) -> Vec<ReleaseTranche> {
+    assert!(!tranches.is_empty(), "tranches must not be empty");
+    assert!(
+        tranches.len() <= MAX_TRANCHES,
+        "tranche count exceeds maximum"
+    );
+    let mut sum: i128 = 0;
+    let mut release_tranches = Vec::new(env);
+    for t_amt in tranches.iter() {
+        assert!(t_amt > 0, "tranche amount must be positive");
+        sum = sum.checked_add(t_amt).expect("tranche sum overflow");
+        release_tranches.push_back(ReleaseTranche {
+            amount: t_amt,
+            released: false,
+        });
+    }
+    assert!(
+        sum == gross,
+        "tranches must sum exactly to trade amount"
+    );
+    release_tranches
+}
+
 fn checked_fee_amount(amount: i128, fee_bps: u32) -> i128 {
     amount
         .checked_mul(fee_bps as i128)
@@ -2427,21 +2463,7 @@ impl EscrowContract {
             Self::is_staged_release_enabled(env.clone()),
             "staged release feature is disabled"
         );
-        assert!(!tranches.is_empty(), "tranches must not be empty");
-        let mut sum: i128 = 0;
-        let mut release_tranches = Vec::new(&env);
-        for t_amt in tranches.iter() {
-            assert!(t_amt > 0, "tranche amount must be positive");
-            sum = sum.checked_add(t_amt).expect("tranche sum overflow");
-            release_tranches.push_back(ReleaseTranche {
-                amount: t_amt,
-                released: false,
-            });
-        }
-        assert!(
-            sum == amount,
-            "tranches must sum exactly to trade amount"
-        );
+        let release_tranches = validate_tranches(&env, &tranches, amount);
 
         let trade_id = Self::create_trade(
             env.clone(),
