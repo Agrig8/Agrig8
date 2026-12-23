@@ -68,6 +68,78 @@ export const CONTRACT_ROUNDING: RoundingPolicy = "trunc";
  */
 export const DEFAULT_ROUNDING: RoundingPolicy = "half-even";
 
+/**
+ * Settlement assets the backend can denominate money in (#293).
+ *
+ * Amounts are always integer stroops of the named asset; the asset code is
+ * carried alongside the amount so fee estimation, treasury accounting and
+ * payout intents preserve it end to end instead of assuming a single token.
+ */
+export type SettlementAssetCode = "cNGN" | "USDC";
+
+export const SETTLEMENT_ASSETS: readonly SettlementAssetCode[] = [
+  "cNGN",
+  "USDC",
+];
+
+/** Default settlement asset — the token the escrow contract settles in. */
+export const DEFAULT_SETTLEMENT_ASSET: SettlementAssetCode = "cNGN";
+
+/** An amount of stroops tagged with the asset it is denominated in. */
+export interface AssetAmount {
+  asset: SettlementAssetCode;
+  /** Integer stroops of `asset`. */
+  stroops: bigint;
+}
+
+/** Narrow an arbitrary string to a supported settlement asset code. */
+export function isSettlementAsset(value: unknown): value is SettlementAssetCode {
+  return (
+    typeof value === "string" &&
+    (SETTLEMENT_ASSETS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Resolve an optional asset code to a supported settlement asset, falling back
+ * to `DEFAULT_SETTLEMENT_ASSET` when omitted. Throws on an unknown code so a
+ * typo cannot silently settle in the wrong currency.
+ */
+export function resolveSettlementAsset(
+  asset?: string | null,
+): SettlementAssetCode {
+  if (asset === undefined || asset === null || asset === "") {
+    return DEFAULT_SETTLEMENT_ASSET;
+  }
+  if (!isSettlementAsset(asset)) {
+    throw new Error(
+      `Unsupported settlement asset "${asset}". Supported: ${SETTLEMENT_ASSETS.join(", ")}`,
+    );
+  }
+  return asset;
+}
+
+/** Tag an amount of stroops with its settlement asset. */
+export function assetAmount(
+  stroops: bigint,
+  asset: SettlementAssetCode = DEFAULT_SETTLEMENT_ASSET,
+): AssetAmount {
+  return { asset, stroops };
+}
+
+/**
+ * Apply a basis-point ratio to an asset-tagged amount, preserving the asset
+ * code on the result. Rounding and residual semantics are identical to
+ * `applyBps` — the asset is metadata, never a change in arithmetic.
+ */
+export function applyBpsToAsset(
+  amount: AssetAmount,
+  bps: bigint,
+  policy: RoundingPolicy = DEFAULT_ROUNDING,
+): DivisionResult & { asset: SettlementAssetCode } {
+  return { ...applyBps(amount.stroops, bps, policy), asset: amount.asset };
+}
+
 export interface DivisionResult {
   /** The rounded quotient — the amount actually payable, in stroops. */
   value: bigint;
