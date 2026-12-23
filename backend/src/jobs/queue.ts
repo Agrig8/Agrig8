@@ -1,6 +1,12 @@
-import { Queue } from 'bullmq';
+import { Queue, Worker, type Processor } from 'bullmq';
 import IORedis from 'ioredis';
 import { appLogger } from '../middleware/logger';
+import {
+  acquireLeadership,
+  releaseLeadership,
+  type JobType,
+  type LeadershipHandle,
+} from '../lib/jobLeadership';
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 
@@ -49,6 +55,7 @@ export function createQueueConnection(): IORedis {
  * Called during graceful shutdown after workers have been drained.
  */
 export async function closeAllQueueConnections(): Promise<void> {
+  await releaseAllJobLeadership();
   const results = await Promise.allSettled(
     queueConnections.map((conn) => conn.quit()),
   );
@@ -165,3 +172,112 @@ export const treasuryReconciliationQueue = new Queue<TreasuryReconciliationJobDa
   connection: createQueueConnection(),
   defaultJobOptions,
 });
+
+/**
+ * Maps each BullMQ queue name to the logical job type used for distributed
+ * leadership. Every worker under backend/src/jobs/workers/ is registered here
+ * so that scheduled ticks are guarded by a single leader per job type.
+ */
+export const QUEUE_JOB_TYPES: Record<string, JobType> = {
+  webhooks: 'webhook-delivery',
+  notifications: 'notification-dispatch',
+  exports: 'export-processing',
+  'trade-expiry': 'trade-expiry',
+  'pii-log-scan': 'pii-log-scan',
+  'webhook-secret-purge': 'webhook-secret-purge',
+  reconciliation: 'reconciliation',
+  'webhook-purge': 'webhook-purge',
+  'pilot-feedback-sla-check': 'pilot-feedback-sla-check',
+  'treasury-reconciliation': 'treasury-reconciliation',
+};
+
+export function jobTypeForQueue(queueName: string): JobType {
+  return QUEUE_JOB_TYPES[queueName] ?? (queueName as JobType);
+}
+
+/**
+ * Tracks leadership handles held by workers so they can be released during
+ * graceful shutdown (see backend/src/lib/shutdown.ts).
+ */
+const activeLeadership = new Map<string, LeadershipHandle>();
+const leadershipWorkers = new Set<Worker>();
+
+export function getActiveLeadershipHandles(): LeadershipHandle[] {
+  return Array.from(activeLeadership.values());
+}
+
+/**
+ * Wraps a BullMQ processor so that the worker acquires distributed leadership
+ * for its job type before executing. When leadership cannot be acquired (another
+ * replica is leader, or Redis is unavailable per docs/redis-resilience.md) the
+ * tick is skipped rather than executed leaderless.
+ */
+export function withJobLeadership<T = any, R = any>(
+  queueName: string,
+  processor: Processor<T, R>,
+): Processor<T, R> {
+  const jobType = jobTypeForQueue(queueName);
+  return async (job, token) => {
+    const handle = await acquireLeadership(jobType);
+    if (!handle) {
+      appLogger.info(
+        { jobType, jobId: job.id, queue: queueName },
+        'Skipping scheduled tick — leadership not held',
+      );
+      return { skipped: true, reason: 'not-leader' } as unknown as R;
+    }
+
+    activeLeadership.set(jobType, handle);
+    try {
+      return await processor(job, token);
+    } finally {
+      activeLeadership.delete(jobType);
+      await releaseLeadership(handle).catch((err) => {
+        appLogger.warn(
+          { err: (err as Error).message, jobType },
+          'Failed to release job leadership after tick',
+        );
+      });
+    }
+  };
+}
+
+/**
+ * Creates a leadership-aware BullMQ worker for the given queue. All workers
+ * under backend/src/jobs/workers/ should be created through this helper so
+ * leadership is acquired before each scheduled run and released on shutdown.
+ */
+export function createLeaderAwareWorker<T = any, R = any>(
+  queueName: string,
+  processor: Processor<T, R>,
+  options: Omit<ConstructorParameters<typeof Worker>[2], 'connection'> & { connection?: IORedis } = {},
+): Worker<T, R> {
+  const { connection, ...rest } = options;
+  const worker = new Worker<T, R>(queueName, withJobLeadership(queueName, processor), {
+    ...rest,
+    connection: connection ?? createQueueConnection(),
+  });
+  leadershipWorkers.add(worker);
+  return worker;
+}
+
+/**
+ * Release all leadership held by workers and close worker connections.
+ * Called during graceful shutdown after workers have been drained.
+ */
+export async function releaseAllJobLeadership(): Promise<void> {
+  const handles = getActiveLeadershipHandles();
+  activeLeadership.clear();
+  const results = await Promise.allSettled(handles.map((h) => releaseLeadership(h)));
+  const failures = results.filter((r) => r.status === 'rejected');
+  if (failures.length > 0) {
+    appLogger.warn(
+      { count: failures.length },
+      'Some job leadership locks failed to release cleanly',
+    );
+  }
+  for (const worker of leadershipWorkers) {
+    await worker.close().catch(() => undefined);
+  }
+  leadershipWorkers.clear();
+}

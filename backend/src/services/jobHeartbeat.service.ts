@@ -8,6 +8,7 @@
 import { prisma } from "../lib/db";
 import { appLogger } from "../middleware/logger";
 import { alertService } from "./alert.service";
+import { jobLeadership, type LeadershipStatus } from "../lib/jobLeadership";
 
 export enum JobType {
   RECONCILIATION = "reconciliation",
@@ -27,6 +28,21 @@ export interface HeartbeatPingData {
   duration?: number; // milliseconds
 }
 
+export interface JobLeadershipInfo {
+  /** Whether this instance currently holds the leadership lock for the job */
+  isLeader: boolean;
+  /** Instance id of the current leader, if known */
+  leaderInstanceId: string | null;
+  /** Fencing token issued with the current lease, if any */
+  fencingToken: number | null;
+  /** When the current lease expires (ISO string), if known */
+  leaseExpiresAt: string | null;
+  /** True when leadership is unavailable (e.g. Redis down) and work is paused */
+  paused: boolean;
+  /** Reason leadership is unavailable / paused, if applicable */
+  reason: string | null;
+}
+
 export interface JobHealthStatus {
   jobType: JobType;
   status: "healthy" | "stale" | "failed" | "unknown";
@@ -35,6 +51,7 @@ export interface JobHealthStatus {
   timeSinceLastBeat: number; // milliseconds
   failureCount: number;
   isOverdue: boolean;
+  leadership: JobLeadershipInfo;
 }
 
 /**
@@ -200,6 +217,40 @@ export class JobHeartbeatService {
   }
 
   /**
+   * Resolve leadership state for a job type from the distributed lock helper.
+   * Never throws: if leadership state cannot be read (e.g. Redis down) the job
+   * is reported as paused/leaderless so callers can surface it safely.
+   */
+  async getLeadershipInfo(jobType: JobType): Promise<JobLeadershipInfo> {
+    try {
+      const status: LeadershipStatus = await jobLeadership.getStatus(jobType);
+      return {
+        isLeader: status.isLeader,
+        leaderInstanceId: status.leaderInstanceId ?? null,
+        fencingToken: status.fencingToken ?? null,
+        leaseExpiresAt: status.leaseExpiresAt
+          ? new Date(status.leaseExpiresAt).toISOString()
+          : null,
+        paused: status.paused,
+        reason: status.reason ?? null,
+      };
+    } catch (error) {
+      appLogger.warn(
+        { jobType, error },
+        "[JobHeartbeat] Unable to read leadership state; treating as paused",
+      );
+      return {
+        isLeader: false,
+        leaderInstanceId: null,
+        fencingToken: null,
+        leaseExpiresAt: null,
+        paused: true,
+        reason: "leadership_unavailable",
+      };
+    }
+  }
+
+  /**
    * Check health of all jobs
    * Returns which jobs are healthy, stale, or overdue
    */
@@ -234,6 +285,8 @@ export class JobHeartbeatService {
         status = "healthy";
       }
 
+      const leadership = await this.getLeadershipInfo(hb.jobType as JobType);
+
       const healthStatus: JobHealthStatus = {
         jobType: hb.jobType as JobType,
         status,
@@ -242,6 +295,7 @@ export class JobHeartbeatService {
         timeSinceLastBeat,
         failureCount: hb.failureCount,
         isOverdue,
+        leadership,
       };
 
       if (status === "healthy") {
@@ -318,6 +372,36 @@ export class JobHeartbeatService {
           "[JobHeartbeat] Watchdog: Stale jobs detected",
         );
       }
+
+      // Alert when leadership is unavailable and workers are paused
+      const allJobs = [
+        ...health.healthy,
+        ...health.stale,
+        ...health.overdue,
+      ];
+      const pausedJobs = allJobs.filter((job) => job.leadership.paused);
+      if (pausedJobs.length > 0) {
+        await alertService.dispatch(
+          "job_leadership_unavailable",
+          `Leadership unavailable for ${pausedJobs.length} job(s); workers paused`,
+          {
+            jobs: pausedJobs.map((job) => ({
+              jobType: job.jobType,
+              reason: job.leadership.reason,
+              leaderInstanceId: job.leadership.leaderInstanceId,
+              leaseExpiresAt: job.leadership.leaseExpiresAt,
+            })),
+          },
+        );
+
+        appLogger.error(
+          {
+            count: pausedJobs.length,
+            jobs: pausedJobs.map((j) => j.jobType),
+          },
+          "[JobHeartbeat] Watchdog: Leadership unavailable, workers paused",
+        );
+      }
     } catch (error) {
       appLogger.error({ error }, "[JobHeartbeat] Watchdog check failed");
     }
@@ -351,6 +435,8 @@ export class JobHeartbeatService {
       status = "healthy";
     }
 
+    const leadership = await this.getLeadershipInfo(heartbeat.jobType as JobType);
+
     return {
       jobType: heartbeat.jobType as JobType,
       status,
@@ -359,6 +445,7 @@ export class JobHeartbeatService {
       timeSinceLastBeat,
       failureCount: heartbeat.failureCount,
       isOverdue,
+      leadership,
     };
   }
 

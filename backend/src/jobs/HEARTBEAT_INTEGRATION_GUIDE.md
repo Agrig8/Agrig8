@@ -187,6 +187,87 @@ export class WebhookJobHandler {
  * - A job misses its heartbeat by more than the grace period (5 minutes)
  * - A job has 3+ consecutive failures
  * - A scheduler is detected as dead (all jobs stale)
+ * - Leadership for a job cannot be acquired because Redis is unavailable
+ *   (see "LEADERSHIP" below and docs/redis-resilience.md)
+ * 
+ * LEADERSHIP (SINGLETON EXECUTION ACROSS REPLICAS)
+ * ================================================
+ * 
+ * When the backend runs more than one replica, every scheduled worker must
+ * execute at most once per tick across all instances. This is enforced by
+ * the distributed lock helper in backend/src/lib/jobLeadership.ts, which is
+ * wired into backend/src/jobs/queue.ts and backend/src/jobs/heartbeat-wrapper.ts.
+ * 
+ * Automatic participation
+ * -----------------------
+ * You do NOT need to call the leadership helper from individual workers.
+ * Any processor registered through the queue or wrapped with `withHeartbeat`
+ * automatically:
+ * 
+ *   1. Attempts to acquire the leadership lock for its JobType before the
+ *      scheduled tick runs.
+ *   2. Renews the lease while the tick is in progress.
+ *   3. Releases the lock on completion, or during graceful shutdown via
+ *      backend/src/lib/shutdown.ts.
+ * 
+ * If a worker is not the leader for the current tick, the tick is skipped
+ * (the processor is not invoked) and a "skipped" heartbeat is recorded.
+ * 
+ * Lease, renewal and fencing semantics
+ * ------------------------------------
+ * - Locks are issued with a random owner token (per instance + per worker).
+ *   Only the holder of the token may renew or release the lock; a release
+ *   with a mismatched token is rejected.
+ * - Each lock carries a lease TTL (default: JOB_LEADERSHIP_LEASE_MS, 30s).
+ *   If the leader crashes or stops renewing, the lease expires and another
+ *   instance can acquire leadership on the next tick.
+ * - While a tick is running, the leader renews the lease at roughly one
+ *   third of the TTL so leadership is not lost mid-run.
+ * - Every acquisition returns a monotonically increasing fencing token.
+ *   The token is recorded in heartbeats and job health responses so stale
+ *   leaders (whose lease expired) can be detected and their writes fenced.
+ * - On graceful shutdown the leader stops renewing and releases its lock
+ *   immediately, allowing a follower to take over without waiting for the
+ *   full lease window (see docs/graceful-shutdown.md).
+ * 
+ * Redis unavailability
+ * --------------------
+ * Leadership requires Redis. Per backend/src/lib/redisPolicy.ts and
+ * docs/redis-resilience.md, workers PAUSE rather than run leaderless when
+ * Redis is unavailable:
+ * 
+ * - If the lock cannot be acquired because Redis is down or unreachable,
+ *   the tick is skipped and a "paused" heartbeat is recorded.
+ * - No worker falls back to running without a lock, so work is never
+ *   duplicated across replicas.
+ * - An alert is registered in backend/src/config/alertRegistry.ts
+ *   (job_leadership_unavailable) so operators are notified.
+ * - Once Redis recovers, leadership is re-acquired automatically on the
+ *   next scheduled tick.
+ * 
+ * Leadership in heartbeats and job health
+ * ---------------------------------------
+ * Heartbeats written through jobHeartbeatService include leadership state:
+ * 
+ *   {
+ *     "status": "completed",
+ *     "leadership": {
+ *       "isLeader": true,
+ *       "fencingToken": 42,
+ *       "leaseExpiresAt": "2024-01-01T00:00:30.000Z",
+ *       "instanceId": "backend-7f9c"
+ *     }
+ *   }
+ * 
+ * The job health endpoints expose the same information per worker:
+ * 
+ * - GET /health/jobs            -> leadership block per jobType
+ * - GET /health/jobs/{jobType}  -> current leader, fencing token, lease expiry
+ * - GET /health/detail          -> aggregated leadership summary
+ * 
+ * A job whose leadership is "paused" (Redis unavailable) or whose lease is
+ * held by another instance will report `isLeader: false`; this is expected
+ * on followers and is not an error.
  */
 
 /**
@@ -244,4 +325,8 @@ export async function verifyHeartbeatIntegration(): Promise<void> {
  * // 3. Register the health routes
  * app.use("/health", createJobHealthRoutes());
  * appLogger.info("[App] Job health routes registered");
+ * 
+ * // 4. Leadership is acquired automatically by the queue/heartbeat wrapper.
+ * //    Ensure graceful shutdown releases leadership locks:
+ * //    registerJobLeadershipShutdown() is called by backend/src/lib/shutdown.ts.
  */

@@ -1,5 +1,6 @@
 import { NextFunction, Response, Router } from "express";
 import { authMiddleware } from "../middleware/auth.middleware";
+import { cursorPaginationMiddleware } from "../middleware/cursorPagination.middleware";
 import { validateRequest } from "../middleware/validateRequest";
 import { disputeEvidenceQuerySchema } from "../schemas/evidence.schemas";
 import { tradeIdParamSchema } from "../schemas/trade.schemas";
@@ -18,6 +19,7 @@ export function createTradeEvidenceRouter(evidence = new TradeEvidenceListServic
     "/:id/evidence",
     authMiddleware,
     validateRequest({ params: tradeIdParamSchema, query: disputeEvidenceQuerySchema }),
+    cursorPaginationMiddleware(),
     async (req: AuthRequest, res: Response, next: NextFunction) => {
       const callerAddress = req.user?.walletAddress?.trim();
       if (!callerAddress) {
@@ -25,11 +27,8 @@ export function createTradeEvidenceRouter(evidence = new TradeEvidenceListServic
         return;
       }
       try {
-        const { type, page, limit } = req.query as unknown as {
-          type?: "video" | "manifest";
-          page: number;
-          limit: number;
-        };
+        const { type } = req.query as unknown as { type?: "video" | "manifest" };
+        const { limit, page } = req.pagination!;
         res.status(200).json(await evidence.list(String(req.params.id), callerAddress, { type, page, limit }));
       } catch (error) {
         if (error instanceof DisputeEvidenceTradeNotFoundError) {
