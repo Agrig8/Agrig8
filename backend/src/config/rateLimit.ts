@@ -47,4 +47,9 @@ export const RATE_LIMIT_CONFIG = {
     max: 60,
     message: "Batch query quota exceeded, try again later.",
   },
+  apiKey: {
+    windowMs: env.RATE_LIMIT_API_KEY_WINDOW_MS,
+    max: env.RATE_LIMIT_API_KEY_MAX,
+    message: "API key rate limit exceeded, try again later.",
+  },
 } as const satisfies Record<string, RateLimitPreset>;
