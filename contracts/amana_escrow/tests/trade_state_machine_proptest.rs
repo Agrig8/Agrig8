@@ -19,7 +19,17 @@ enum Op {
     Release,
     Dispute,
     Cancel,
+    /// Buyer-initiated cancel request (mutual-cancel half).
+    BuyerCancel,
+    /// Seller-initiated cancel request (mutual-cancel half).
+    SellerCancel,
+    /// Admin unilateral clawback cancel.
+    AdminCancel,
     Refund,
+    /// Expiry refund claim by the buyer.
+    ExpiryRefundBuyer,
+    /// Expiry refund claim by the seller.
+    ExpiryRefundSeller,
     Resolve(u32),
 }
 
@@ -30,7 +40,12 @@ fn op_strategy() -> impl Strategy<Value = Op> {
         Just(Op::Release),
         Just(Op::Dispute),
         Just(Op::Cancel),
+        Just(Op::BuyerCancel),
+        Just(Op::SellerCancel),
+        Just(Op::AdminCancel),
         Just(Op::Refund),
+        Just(Op::ExpiryRefundBuyer),
+        Just(Op::ExpiryRefundSeller),
         (0u32..=10_000).prop_map(Op::Resolve),
     ]
 }
