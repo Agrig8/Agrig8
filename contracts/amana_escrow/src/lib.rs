@@ -1594,6 +1594,67 @@ impl EscrowContract {
         trade_id
     }
 
+    /// Hard cap on the number of trades returned by a single `list_trades` call.
+    /// Keeps the per-call read footprint bounded regardless of caller input.
+    pub const MAX_TRADE_PAGE_LIMIT: u32 = 50;
+
+    /// Paginated trade-list read helper for indexers (#262).
+    ///
+    /// Ordering: trades are returned in ascending `trade_id` order, which is the
+    /// order in which they were created (ids are `(ledger_seq << 32) | counter`).
+    /// The index is derived from the existing `DataKey::Trade(id)` records and
+    /// the `DataKey::TotalTrades` counter — no existing storage is reordered or
+    /// rewritten.
+    ///
+    /// Cursor semantics: pass `start_after = 0` for the first page. The returned
+    /// `next_cursor` is the last `trade_id` of the page, or `0` when the page is
+    /// empty / the end of the list has been reached. Feed it back as
+    /// `start_after` to fetch the next page. `limit` is clamped to
+    /// `MAX_TRADE_PAGE_LIMIT`; a `limit` of `0` yields an empty page.
+    pub fn list_trades(env: Env, start_after: u64, limit: u32) -> TradePage {
+        let cap = if limit > Self::MAX_TRADE_PAGE_LIMIT {
+            Self::MAX_TRADE_PAGE_LIMIT
+        } else {
+            limit
+        };
+        let total: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalTrades)
+            .unwrap_or(0);
+        let mut trades: Vec<Trade> = Vec::new(&env);
+        let mut cursor: u64 = 0;
+        let mut scanned: u64 = 0;
+        let mut id: u64 = start_after.saturating_add(1);
+        // Bound the scan so a sparse id space cannot make one call unbounded.
+        let max_scan: u64 = total.saturating_add(1);
+        while id <= total && trades.len() < cap && scanned < max_scan {
+            if let Some(trade) = env
+                .storage()
+                .persistent()
+                .get::<_, Trade>(&DataKey::Trade(id))
+            {
+                trades.push_back(trade);
+                cursor = id;
+            }
+            id = id.saturating_add(1);
+            scanned = scanned.saturating_add(1);
+        }
+        TradePage {
+            trades,
+            next_cursor: cursor,
+        }
+    }
+
+    /// Total number of trades ever created. Optional companion to
+    /// `list_trades` for indexers that want to size their pagination loop.
+    pub fn count_trades(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::TotalTrades)
+            .unwrap_or(0)
+    }
+
     /// Returns the persistent storage schema version of this contract instance.
     ///
     /// Instances initialized before schema versioning existed have no stored
@@ -3105,8 +3166,18 @@ impl EscrowContract {
         let policy = Self::get_extension_policy(env.clone());
         let used = Self::extension_count(&env, trade_id);
 
+        // Effective caps: the per-trade policy can never exceed the hard global
+        // maximum, so no sequence of policy changes can widen the window past
+        // `EXTENSION_POLICY_CEILING_*` (#268).
+        let effective_max_extensions = policy
+            .max_extensions
+            .min(EXTENSION_POLICY_CEILING_COUNT);
+        let effective_max_total_extension_secs = policy
+            .max_total_extension_secs
+            .min(EXTENSION_POLICY_CEILING_SECS);
+
         assert!(
-            used < policy.max_extensions,
+            used < effective_max_extensions,
             "Trade has exhausted its deadline extension allowance"
         );
 
@@ -3115,7 +3186,7 @@ impl EscrowContract {
         let original_deadline = Self::original_deadline(&env, trade_id).unwrap_or(old_deadline);
         let extended_by = new_deadline.saturating_sub(original_deadline);
         assert!(
-            extended_by <= policy.max_total_extension_secs,
+            extended_by <= effective_max_total_extension_secs,
             "New deadline exceeds the maximum total extension for this trade"
         );
 
@@ -3147,11 +3218,10 @@ impl EscrowContract {
         DeadlineExtensionBudgetEvent {
             trade_id,
             extensions_used,
-            extensions_remaining: policy.max_extensions - extensions_used,
+            extensions_remaining: effective_max_extensions - extensions_used,
             original_deadline,
             extended_by_secs: extended_by,
-            extension_secs_remaining: policy
-                .max_total_extension_secs
+            extension_secs_remaining: effective_max_total_extension_secs
                 .saturating_sub(extended_by),
             schema_version: EVENT_SCHEMA_VERSION,
         }
