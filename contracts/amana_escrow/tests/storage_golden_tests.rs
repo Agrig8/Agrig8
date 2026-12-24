@@ -280,6 +280,110 @@ fn test_golden_datakey_manifest() {
 }
 
 // ---------------------------------------------------------------------------
+// Issue #265 — serialized key/type/order manifest
+//
+// The per-variant goldens above pin the XDR encoding of each key. This block
+// pins the *declaration order* and the *payload type* of every DataKey variant
+// as a single deterministic manifest, so a rename, a type change, or a
+// reordering of existing variants fails CI even when each individual encoding
+// still looks plausible.
+//
+// Regenerate the committed manifest with:
+//   AMANA_REGEN_GOLDEN=1 cargo test --test storage_golden_tests -- storage_manifest
+// ---------------------------------------------------------------------------
+
+const STORAGE_MANIFEST_PATH: &str = "tests/storage_layout_manifest.txt";
+
+/// One entry per DataKey variant, in declaration order.
+/// `(variant name, payload type, sample key)`.
+fn storage_manifest_entries(env: &Env) -> std::vec::Vec<(&'static str, &'static str, DataKey)> {
+    let addr = Address::generate(env);
+    std::vec![
+        ("Trade", "u64", DataKey::Trade(1u64)),
+        ("TradeHistory", "u64", DataKey::TradeHistory(1u64)),
+        ("Initialized", "unit", DataKey::Initialized),
+        ("Admin", "unit", DataKey::Admin),
+        ("CngnContract", "unit", DataKey::CngnContract),
+        ("FeeBps", "unit", DataKey::FeeBps),
+        ("Treasury", "unit", DataKey::Treasury),
+        ("Mediator", "unit", DataKey::Mediator),
+        ("MediatorRegistry", "Address", DataKey::MediatorRegistry(addr.clone())),
+        ("CancelRequest", "u64", DataKey::CancelRequest(1u64)),
+        ("Evidence", "(u64,Address)", DataKey::Evidence(1u64, addr.clone())),
+        ("DisputeData", "u64", DataKey::DisputeData(1u64)),
+        ("EvidenceList", "u64", DataKey::EvidenceList(1u64)),
+        ("VideoProof", "u64", DataKey::VideoProof(1u64)),
+        ("Manifest", "u64", DataKey::Manifest(1u64)),
+        ("SourceToken", "unit", DataKey::SourceToken),
+        ("PathPaymentIntent", "u64", DataKey::PathPaymentIntent(1u64)),
+        ("ReleaseSequence", "u64", DataKey::ReleaseSequence(1u64)),
+        ("TotalTrades", "unit", DataKey::TotalTrades),
+        ("TotalDisputes", "unit", DataKey::TotalDisputes),
+        ("TotalResolved", "unit", DataKey::TotalResolved),
+        ("AccruedFees", "unit", DataKey::AccruedFees),
+        ("SchemaVersion", "unit", DataKey::SchemaVersion),
+        ("ClawbackTotal", "u64", DataKey::ClawbackTotal(1u64)),
+        ("TimelockConfig", "unit", DataKey::TimelockConfig),
+        ("TimelockOperation", "u64", DataKey::TimelockOperation(1u64)),
+        ("NextTimelockId", "unit", DataKey::NextTimelockId),
+        ("Paused", "unit", DataKey::Paused),
+        ("GuardianRegistry", "Address", DataKey::GuardianRegistry(addr.clone())),
+        ("AllowedAsset", "Address", DataKey::AllowedAsset(addr.clone())),
+        ("AssetDecimals", "Address", DataKey::AssetDecimals(addr.clone())),
+        ("AssetPaused", "Address", DataKey::AssetPaused(addr.clone())),
+        ("ExtensionPolicy", "unit", DataKey::ExtensionPolicy),
+        ("ExtensionCount", "u64", DataKey::ExtensionCount(1u64)),
+        ("OriginalDeadline", "u64", DataKey::OriginalDeadline(1u64)),
+        ("QuorumConfig", "unit", DataKey::QuorumConfig),
+        ("DisputeVotes", "u64", DataKey::DisputeVotes(1u64)),
+        ("MediatorWeight", "Address", DataKey::MediatorWeight(addr.clone())),
+        ("ClawbackEnabled", "unit", DataKey::ClawbackEnabled),
+        ("PendingAdmin", "unit", DataKey::PendingAdmin),
+        ("StagedReleaseEnabled", "unit", DataKey::StagedReleaseEnabled),
+        ("TradeTranches", "u64", DataKey::TradeTranches(1u64)),
+        ("MediatorList", "unit", DataKey::MediatorList),
+        ("PauseMetadata", "unit", DataKey::PauseMetadata),
+    ]
+}
+
+/// Deterministic, line-oriented manifest: `<index> <variant> <payload-type> <xdr-hex>`.
+fn storage_manifest(env: &Env) -> String {
+    let mut out = String::new();
+    for (i, (name, ty, key)) in storage_manifest_entries(env).iter().enumerate() {
+        out.push_str(&format!("{i} {name} {ty} {}\n", key_to_hex(env, key)));
+    }
+    out
+}
+
+#[test]
+fn test_storage_layout_manifest_matches_golden() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let manifest = storage_manifest(&env);
+
+    if std::env::var("AMANA_REGEN_GOLDEN").is_ok() {
+        std::eprintln!("STORAGE_MANIFEST_BEGIN\n{manifest}STORAGE_MANIFEST_END");
+        return;
+    }
+
+    let manifest_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(STORAGE_MANIFEST_PATH);
+    let golden = std::fs::read_to_string(&manifest_path).unwrap_or_else(|e| {
+        panic!(
+            "[#265] cannot read {STORAGE_MANIFEST_PATH}: {e}. \
+             Regenerate with AMANA_REGEN_GOLDEN=1 cargo test --test storage_golden_tests -- storage_manifest"
+        )
+    });
+
+    assert_eq!(
+        manifest, golden,
+        "[#265] DataKey storage layout manifest changed (key rename, type change, or reordering). \
+         If intentional, bump CURRENT_SCHEMA_VERSION and regenerate the manifest with \
+         AMANA_REGEN_GOLDEN=1"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Cross-variant collision guard — every variant must produce a unique prefix
 // ---------------------------------------------------------------------------
 
