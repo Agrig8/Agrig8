@@ -142,6 +142,12 @@ Prisma schema at `backend/prisma/schema.prisma`.
 
 ### 3.2 Trade
 
+> **Read/write boundary**: all trade queries and mutations must go through
+> [`backend/src/repositories/trade.repository.ts`](../backend/src/repositories/trade.repository.ts).
+> Direct store access bypasses the user/tenant scoping enforced at repository
+> call sites. See `backend/src/lib/accessControl.ts` for the mediator and admin
+> allowlist that governs elevated access.
+
 **Table**: `Trade`
 
 | Column            | Type          | Constraints         | Description                                   |
