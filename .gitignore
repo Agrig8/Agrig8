@@ -23,3 +23,12 @@ gitleaks-report.sarif
 .kiro/specs/avatar-component/tasks.md
 
 .kiro/
+
+# Contract tree: build outputs, logs and scratch scripts (issue #275)
+contracts/**/target/
+contracts/**/*.wasm
+contracts/**/*.log
+contracts/**/*.txt
+contracts/**/*.ps1
+contracts/**/*.tmp
+contracts/**/*.bak
