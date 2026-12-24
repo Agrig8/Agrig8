@@ -19,7 +19,8 @@ export type AlertType =
   | "outbox_scan_failed"
   | "synthetic_probe_failure"
   | "pii_log_leak_detected"
-  | "pilot_feedback_sla_violation";
+  | "pilot_feedback_sla_violation"
+  | "treasury_balance_threshold_breach";
 
 export interface AlertPayload {
   type: AlertType;
