@@ -1,6 +1,6 @@
 {
   "$comment": "Canonical Soroban event schema - the single source of truth for both stacks. Rust topic constants and the TypeScript decoder are generated from this file by scripts/codegen-events.mjs; edit the schema, then regenerate. CI fails if the generated files drift from it or from the contract source.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "contract": "amana_escrow",
   "events": [
     {
@@ -837,6 +837,14 @@
         {
           "name": "schema_version",
           "type": "u32"
+        },
+        {
+          "name": "old_max_extensions",
+          "type": "u32"
+        },
+        {
+          "name": "old_max_total_extension_secs",
+          "type": "u64"
         }
       ]
     }

@@ -4,7 +4,7 @@
 // Regenerate: node scripts/codegen-events.mjs
 
 /// Event schema version this module was generated from.
-pub const EVENT_SCHEMA_VERSION: u32 = 1;
+pub const EVENT_SCHEMA_VERSION: u32 = 2;
 
 /// Topic tuple for every event the contract emits, in schema order.
 ///
@@ -84,5 +84,5 @@ pub const EVENT_FIELDS: [(&str, &[&str]); 35] = [
     ("QuorumConfigUpdatedEvent", &["enabled", "value_threshold", "required_weight", "vote_window_secs", "fallback_min_weight", "schema_version"]),
     ("MediatorWeightUpdatedEvent", &["mediator", "weight", "schema_version"]),
     ("DeadlineExtensionBudgetEvent", &["trade_id", "extensions_used", "extensions_remaining", "original_deadline", "extended_by_secs", "extension_secs_remaining", "schema_version"]),
-    ("ExtensionPolicyUpdatedEvent", &["max_extensions", "max_total_extension_secs", "schema_version"]),
+    ("ExtensionPolicyUpdatedEvent", &["max_extensions", "max_total_extension_secs", "schema_version", "old_max_extensions", "old_max_total_extension_secs"]),
 ];

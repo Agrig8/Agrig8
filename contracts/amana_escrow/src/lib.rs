@@ -80,7 +80,7 @@ pub const CURRENT_SCHEMA_VERSION: u32 = 1;
 /// Events predating this constant (all v1 events) have a stable, locked shape
 /// documented in `src/tests/event_schema_tests.rs`. They are not retrofitted
 /// with this field to preserve backward compatibility with deployed listeners.
-pub const EVENT_SCHEMA_VERSION: u32 = 1;
+pub const EVENT_SCHEMA_VERSION: u32 = 2;
 
 /// Maximum single-trade escrow value in stroops (i128). Set to 1 trillion cNGN
 /// to guard against fat-finger amounts that would exhaust token supply.
@@ -387,6 +387,10 @@ pub struct ExtensionPolicyUpdatedEvent {
     pub max_extensions: u32,
     pub max_total_extension_secs: u64,
     pub schema_version: u32,
+    /// Policy in force before this update (#260).
+    pub old_max_extensions: u32,
+    /// Lifetime extension cap in force before this update (#260).
+    pub old_max_total_extension_secs: u64,
 }
 
 /// Emitted when seller submits hashed delivery manifest fields.
@@ -655,6 +659,22 @@ pub enum TradeData {
 
 /// Type alias kept for backward compatibility with callers that use `Trade`.
 pub type Trade = TradeV0;
+
+/// Read-only projection of the fields most callers need from a trade.
+/// Returned by `get_trade_summary`; backed by the existing `Trade` entry.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeSummary {
+    pub trade_id: u64,
+    pub buyer: Address,
+    pub seller: Address,
+    pub token: Address,
+    pub amount: i128,
+    pub status: TradeStatus,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub expires_at: Option<u64>,
+}
 
 /// Admin-configurable caps on deadline extensions (#194).
 ///
@@ -1319,7 +1339,8 @@ impl EscrowContract {
         admin.require_auth();
         env.storage()
             .persistent()
-            .set(&DataKey::GuardianRegistry(guardian), &true);
+            .set(&DataKey::GuardianRegistry(guardian.clone()), &true);
+        GuardianAddedEvent { guardian, admin }.publish(&env);
         Self::bump_instance_ttl(&env);
     }
 
@@ -1333,7 +1354,8 @@ impl EscrowContract {
         admin.require_auth();
         env.storage()
             .persistent()
-            .remove(&DataKey::GuardianRegistry(guardian));
+            .remove(&DataKey::GuardianRegistry(guardian.clone()));
+        GuardianRemovedEvent { guardian, admin }.publish(&env);
         Self::bump_instance_ttl(&env);
     }
 
@@ -1816,6 +1838,143 @@ impl EscrowContract {
                     &DataKey::ClawbackTotal(clawback_op.trade_id),
                     &(clawback_total + clawback_op.clawback_amount),
                 );
+
+            queued_op.executed = true;
+            env.storage().persistent().set(&key, &queued_op);
+
+            TimelockOperationExecuted {
+                operation_id,
+                executed_at: now,
+            }
+            .publish(&env);
+        }
+
+        Self::bump_instance_ttl(&env);
+    }
+
+    /// Queue a timelocked mediator add/remove operation (#258).
+    ///
+    /// `add == true` registers `mediator` with `weight`; `add == false` removes
+    /// it. The change only takes effect once `execute_mediator_change` is called
+    /// after the configured timelock delay, and may be cancelled in the meantime
+    /// via `cancel_queued_operation`.
+    pub fn queue_mediator_change(
+        env: Env,
+        mediator: Address,
+        weight: u32,
+        add: bool,
+    ) -> u64 {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .expect("Not initialized");
+        admin.require_auth();
+
+        assert!(
+            add || weight == 0,
+            "{}",
+            timelock_errors::INVALID_OPERATION
+        );
+
+        let config: TimelockConfig = env
+            .storage()
+            .instance()
+            .get(&DataKey::TimelockConfig)
+            .unwrap_or(TimelockConfig {
+                clawback_delay_seconds: 86400,
+                upgrade_delay_seconds: 604800,
+            });
+
+        let now = env.ledger().timestamp();
+        let execute_after = now + config.clawback_delay_seconds;
+        let operation_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextTimelockId)
+            .unwrap_or(0);
+
+        let operation_type = if add {
+            soroban_sdk::String::from_str(&env, "mediator_add")
+        } else {
+            soroban_sdk::String::from_str(&env, "mediator_remove")
+        };
+
+        let queued_op = QueuedOperation {
+            operation_id,
+            operation_type: operation_type.clone(),
+            payload: TimelockOpPayload::MediatorChange(TimelockMediatorChangeOp {
+                mediator: mediator.clone(),
+                weight,
+                add,
+            }),
+            queued_at: now,
+            execute_after,
+            executed: false,
+            cancelled: false,
+            admin: admin.clone(),
+        };
+
+        env.storage()
+            .persistent()
+            .set(&DataKey::TimelockOperation(operation_id), &queued_op);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextTimelockId, &(operation_id + 1));
+
+        TimelockOperationQueued {
+            operation_id,
+            operation_type,
+            queued_at: now,
+            execute_after,
+            admin,
+        }
+        .publish(&env);
+
+        Self::bump_instance_ttl(&env);
+        operation_id
+    }
+
+    /// Execute a previously queued mediator add/remove operation (#258).
+    pub fn execute_mediator_change(env: Env, operation_id: u64) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .expect("Not initialized");
+        admin.require_auth();
+
+        let key = DataKey::TimelockOperation(operation_id);
+        let mut queued_op: QueuedOperation = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .expect("operation not found");
+
+        let now = env.ledger().timestamp();
+        assert!(now >= queued_op.execute_after, "operation not ready for execution");
+        assert!(!queued_op.executed, "operation already executed");
+        assert!(!queued_op.cancelled, "operation has been cancelled");
+
+        if let TimelockOpPayload::MediatorChange(change) = queued_op.payload.clone() {
+            if change.add {
+                assert!(
+                    change.weight > 0,
+                    "{}",
+                    timelock_errors::INVALID_OPERATION
+                );
+                env.storage().persistent().set(
+                    &DataKey::Mediator(change.mediator.clone()),
+                    &MediatorInfo {
+                        address: change.mediator.clone(),
+                        weight: change.weight,
+                    },
+                );
+            } else {
+                env.storage()
+                    .persistent()
+                    .remove(&DataKey::Mediator(change.mediator.clone()));
+            }
 
             queued_op.executed = true;
             env.storage().persistent().set(&key, &queued_op);
@@ -3202,6 +3361,10 @@ impl EscrowContract {
             "max_total_extension_secs exceeds the policy ceiling"
         );
 
+        // Capture the policy in force before overwriting it so the event alone
+        // reconstructs policy history (#260).
+        let previous = Self::get_extension_policy(env.clone());
+
         let policy = ExtensionPolicy {
             max_extensions,
             max_total_extension_secs,
@@ -3214,6 +3377,8 @@ impl EscrowContract {
             max_extensions,
             max_total_extension_secs,
             schema_version: EVENT_SCHEMA_VERSION,
+            old_max_extensions: previous.max_extensions,
+            old_max_total_extension_secs: previous.max_total_extension_secs,
         }
         .publish(&env);
         Self::bump_instance_ttl(&env);
@@ -4680,6 +4845,35 @@ impl EscrowContract {
     pub fn get_trade(env: Env, trade_id: u64) -> Trade {
         let key = DataKey::Trade(trade_id);
         Self::load_trade(&env, &key)
+    }
+
+    /// Read-only summary of a trade, assembled from the existing `Trade`
+    /// storage entry. Introduces no new storage keys.
+    pub fn get_trade_summary(env: Env, trade_id: u64) -> TradeSummary {
+        let trade = Self::load_trade(&env, &DataKey::Trade(trade_id));
+        TradeSummary {
+            trade_id: trade.trade_id,
+            buyer: trade.buyer,
+            seller: trade.seller,
+            token: trade.token,
+            amount: trade.amount,
+            status: trade.status,
+            created_at: trade.created_at,
+            updated_at: trade.updated_at,
+            expires_at: trade.expires_at,
+        }
+    }
+
+    /// Read-only getter for the buyer/seller pair of a trade.
+    pub fn get_trade_parties(env: Env, trade_id: u64) -> (Address, Address) {
+        let trade = Self::load_trade(&env, &DataKey::Trade(trade_id));
+        (trade.buyer, trade.seller)
+    }
+
+    /// Read-only getter for a trade's optional expiry deadline.
+    pub fn get_trade_deadline(env: Env, trade_id: u64) -> Option<u64> {
+        let trade = Self::load_trade(&env, &DataKey::Trade(trade_id));
+        trade.expires_at
     }
 
     /// Returns the chronological list of stored events for a trade.
