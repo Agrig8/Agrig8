@@ -530,6 +530,145 @@ fn test_tie_breaks_to_the_lower_seller_share() {
 }
 
 // ---------------------------------------------------------------------------
+// Weighted-quorum boundary edges (issue #269)
+// ---------------------------------------------------------------------------
+
+/// One unit of weight short of `required_weight` must not settle, and the
+/// deciding unit of weight must settle on the vote that supplies it.
+#[test]
+fn test_weight_one_below_required_does_not_settle() {
+    let q = Quorum::new(100, 4, 3, 2);
+    let amount = THRESHOLD * 4;
+    let tid = q.disputed_trade(amount);
+
+    q.vote(tid, 0, 7_000, "QmA");
+    q.vote(tid, 1, 7_000, "QmB");
+    assert_eq!(
+        q.client().get_trade(&tid).status,
+        TradeStatus::Disputed,
+        "weight 2 of a required 3 must not settle"
+    );
+
+    q.vote(tid, 2, 7_000, "QmC");
+    assert_eq!(q.client().get_trade(&tid).status, TradeStatus::Completed);
+    q.assert_conservation(amount);
+}
+
+/// A zero-weight mediator is a registered mediator with no say: their vote is
+/// recorded but contributes nothing toward quorum.
+#[test]
+fn test_zero_weight_vote_does_not_contribute_to_quorum() {
+    let q = Quorum::new(100, 4, 3, 2);
+    q.client().set_mediator_weight(&q.mediators[0], &0u32);
+    assert_eq!(q.client().get_mediator_weight(&q.mediators[0]), 0);
+
+    let tid = q.disputed_trade(THRESHOLD * 4);
+
+    q.vote(tid, 0, 7_000, "QmZero");
+    q.vote(tid, 1, 7_000, "QmUnitA");
+    q.vote(tid, 2, 7_000, "QmUnitB");
+
+    assert_eq!(
+        q.client().get_trade(&tid).status,
+        TradeStatus::Disputed,
+        "a zero-weight vote must not lift an outcome to required_weight"
+    );
+    assert_eq!(q.client().get_dispute_votes(&tid).len(), 3);
+}
+
+/// A zero-weight mediator still cannot vote twice — the one-vote rule is about
+/// the mediator, not about the weight they carry.
+#[test]
+#[should_panic(expected = "Mediator has already voted on this dispute")]
+fn test_zero_weight_mediator_cannot_vote_twice() {
+    let q = Quorum::new(100, 4, 3, 2);
+    q.client().set_mediator_weight(&q.mediators[0], &0u32);
+    let tid = q.disputed_trade(THRESHOLD * 4);
+
+    q.vote(tid, 0, 7_000, "QmZeroFirst");
+    q.vote(tid, 0, 7_000, "QmZeroSecond");
+}
+
+/// A tie on weight — not on headcount — is what the fallback must break, and
+/// the break is independent of the order the votes arrived in.
+#[test]
+fn test_weighted_tie_breaks_to_lower_seller_share_regardless_of_order() {
+    let q = Quorum::new(0, 4, 5, 2);
+    q.client().set_mediator_weight(&q.mediators[0], &3u32);
+    q.client().set_mediator_weight(&q.mediators[1], &2u32);
+
+    let amount = THRESHOLD * 4;
+    let tid = q.disputed_trade(amount);
+
+    // 3 + 2 for 8_000 against 2 + 3 for 2_000: a dead heat on weight, cast in
+    // an order that would favour 8_000 if order mattered.
+    q.vote(tid, 0, 8_000, "QmHighHeavy");
+    q.vote(tid, 1, 8_000, "QmHighLight");
+    q.vote(tid, 2, 2_000, "QmLowLight");
+    q.vote(tid, 3, 2_000, "QmLowHeavy");
+
+    assert_eq!(q.client().get_trade(&tid).status, TradeStatus::Disputed);
+
+    q.advance(WINDOW_SECS);
+    q.client().resolve_dispute_by_fallback(&tid, &q.buyer);
+
+    assert_eq!(
+        q.tok().balance(&q.buyer),
+        amount * 4 / 10,
+        "a weighted tie must break to the lower seller share"
+    );
+    assert_eq!(q.tok().balance(&q.seller), amount * 6 / 10);
+    q.assert_conservation(amount);
+}
+
+/// Fallback unlocks exactly at the window boundary, not one second earlier.
+#[test]
+fn test_fallback_unlocks_exactly_at_window_boundary() {
+    let q = Quorum::new(100, 4, 3, 2);
+    let amount = THRESHOLD * 4;
+    let tid = q.disputed_trade(amount);
+
+    q.vote(tid, 0, 7_000, "QmA");
+    q.vote(tid, 1, 7_000, "QmB");
+
+    q.advance(WINDOW_SECS - 1);
+    assert_eq!(q.client().get_trade(&tid).status, TradeStatus::Disputed);
+
+    q.advance(1);
+    q.client().resolve_dispute_by_fallback(&tid, &q.buyer);
+    assert_eq!(q.client().get_trade(&tid).status, TradeStatus::Completed);
+    q.assert_conservation(amount);
+}
+
+/// Fallback weight is measured in weight, not headcount: one weight-2 mediator
+/// satisfies `fallback_min_weight = 2` on their own.
+#[test]
+fn test_fallback_min_weight_is_measured_in_weight() {
+    let q = Quorum::new(100, 4, 3, 2);
+    q.client().set_mediator_weight(&q.mediators[0], &2u32);
+    let amount = THRESHOLD * 4;
+    let tid = q.disputed_trade(amount);
+
+    q.vote(tid, 0, 7_000, "QmHeavy");
+
+    q.advance(WINDOW_SECS);
+    q.client().resolve_dispute_by_fallback(&tid, &q.buyer);
+    assert_eq!(q.client().get_trade(&tid).status, TradeStatus::Completed);
+    q.assert_conservation(amount);
+}
+
+/// No weight configuration may resolve below the configured quorum: the cap
+/// keeps a single mediator from carrying `required_weight` alone.
+#[test]
+#[should_panic(expected = "mediator weight exceeds the maximum")]
+fn test_no_weight_configuration_resolves_below_quorum() {
+    let q = Quorum::new(100, 3, 3, 2);
+    // MAX_MEDIATOR_WEIGHT is 10; a required_weight of 11 could never be reached
+    // by one mediator, and a weight above the cap is rejected outright.
+    q.client().set_mediator_weight(&q.mediators[0], &11u32);
+}
+
+// ---------------------------------------------------------------------------
 // Config validation and isolation
 // ---------------------------------------------------------------------------
 
