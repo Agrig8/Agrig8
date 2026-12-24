@@ -1,3 +1,5 @@
+import { appLogger } from "../middleware/logger";
+
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
 export interface CircuitBreakerOptions {
@@ -116,6 +118,10 @@ export class CircuitBreaker {
       this.openedAt = this.now();
       this.failureCount = 0;
       this.successCount = 0;
+      appLogger.warn(
+        { circuitBreaker: this.name, cooldownMs: this.cooldownMs },
+        "Circuit breaker re-opened after half-open failure",
+      );
       return;
     }
     this.failureCount += 1;
@@ -123,6 +129,30 @@ export class CircuitBreaker {
       this.state = "OPEN";
       this.openedAt = this.now();
       this.successCount = 0;
+      appLogger.warn(
+        {
+          circuitBreaker: this.name,
+          failureCount: this.failureCount,
+          cooldownMs: this.cooldownMs,
+        },
+        "Circuit breaker opened — too many failures",
+      );
     }
   }
+}
+
+/**
+ * Canonical shared breaker for Soroban RPC calls. Fails fast once the RPC
+ * endpoint is considered down and alerts via the structured logger.
+ */
+export const sorobanRpcCircuitBreaker = new CircuitBreaker("soroban-rpc", {
+  failureThreshold: 5,
+  successThreshold: 2,
+  cooldownMs: 30_000,
+});
+
+export function withSorobanRpcCircuitBreaker<T>(
+  operation: () => Promise<T>,
+): Promise<T> {
+  return sorobanRpcCircuitBreaker.call(operation);
 }
