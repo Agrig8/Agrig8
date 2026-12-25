@@ -21,7 +21,14 @@
  */
 
 import { NextResponse } from 'next/server';
-import { FLAG_CATALOG, type FlagName, type FeatureFlags } from '@/lib/featureFlags';
+import {
+  FLAG_CATALOG,
+  FLAG_DEFINITIONS,
+  FLAG_NAMES,
+  resolveFlagSources,
+  type FlagName,
+  type FeatureFlags,
+} from '@/lib/featureFlags';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000';
 const BACKEND_TIMEOUT_MS = 2_000; // tight timeout — client must not wait long
@@ -69,17 +76,20 @@ async function fetchBackendFlags(
 function resolveFlags(backendPartial: Partial<FeatureFlags>): FeatureFlags {
   const result = {} as FeatureFlags;
 
-  for (const key of Object.keys(FLAG_CATALOG) as FlagName[]) {
+  for (const key of FLAG_NAMES) {
     // Backend value wins if present.
     if (key in backendPartial) {
       result[key] = backendPartial[key] as boolean;
       continue;
     }
-    // Env-var override next.
-    const envKey = `NEXT_PUBLIC_ENABLE_${key.replace(/([A-Z])/g, '_$1').toUpperCase()}`;
-    const envVal = process.env[envKey];
+    // Env-var override next (definition-aware for disable-style vars).
+    const definition = FLAG_DEFINITIONS[key];
+    const envVal = process.env[definition.envVar];
     if (envVal !== undefined) {
-      result[key] = envVal === 'true';
+      result[key] =
+        definition.envOverride === 'disable'
+          ? envVal !== 'true'
+          : envVal === 'true';
       continue;
     }
     // Catalog default (fail-safe).
@@ -92,9 +102,10 @@ function resolveFlags(backendPartial: Partial<FeatureFlags>): FeatureFlags {
 export async function GET(): Promise<NextResponse> {
   const backendPartial = await fetchBackendFlags();
   const flags = resolveFlags(backendPartial);
+  const sources = resolveFlagSources(backendPartial);
 
   return NextResponse.json(
-    { flags, fetchedAt: new Date().toISOString() },
+    { flags, sources, fetchedAt: new Date().toISOString() },
     {
       status: 200,
       headers: {

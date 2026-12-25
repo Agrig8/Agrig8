@@ -19,7 +19,8 @@ import { FLAG_CATALOG, type FlagName } from "@/lib/featureFlags";
 
 export function FlagDebugPanel() {
   const isAdmin = useIsAdmin();
-  const { isLoading, refresh, ...flags } = useFlags();
+  const flagContext = useFlags();
+  const { isLoading, refresh } = flagContext;
   const [isOpen, setIsOpen] = useState(false);
 
   // Only render for staff role — never visible to end users.
@@ -72,7 +73,7 @@ export function FlagDebugPanel() {
           {/* Flag rows */}
           <ul className="max-h-72 overflow-y-auto divide-y divide-border-default" role="list">
             {flagEntries.map((name) => {
-              const isEnabled = (flags as Record<FlagName, boolean>)[name];
+              const isEnabled = flagContext[name];
               return (
                 <li
                   key={name}
