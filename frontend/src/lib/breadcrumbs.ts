@@ -31,6 +31,7 @@ export interface BreadcrumbItem {
 const LABEL_OVERRIDES: Record<string, string> = {
   admin: "Admin",
   audit: "Audit History",
+  flags: "Feature Flags",
   streams: "Stream Management",
   trades: "Trades",
   dashboard: "Dashboard",

@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useAuth } from "./useAuth";
 import { getAdminAddresses, isAdminAddress } from "@/lib/adminAccess";
-import { isAdminUIEnabled } from "@/lib/featureFlags";
+import { evaluateFlagRollout, getFeatureFlags } from "@/lib/featureFlags";
 
 interface UseAdminResult {
   isAdmin: boolean;
@@ -29,8 +29,10 @@ export function useAdmin(): UseAdminResult {
   }, [address, adminAddresses]);
 
   const adminUIEnabled = useMemo(() => {
-    return isAdminUIEnabled();
-  }, []);
+    return evaluateFlagRollout("adminUI", getFeatureFlags(), {
+      userKey: address,
+    });
+  }, [address]);
 
   // User can access admin features only if they're an admin AND the feature flag is enabled
   const canAccessAdmin = isAdmin && adminUIEnabled;
