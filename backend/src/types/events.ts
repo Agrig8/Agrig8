@@ -14,6 +14,11 @@ export enum EventType {
   DisputeInitiated = "DisputeInitiated",
   DisputeResolved = "DisputeResolved",
   StreamClawback = "StreamClawback",
+  // Issue #277 — complete clawback lifecycle telemetry
+  ClawbackEnabledChanged = "ClawbackEnabledChanged",
+  ClawbackQueued = "ClawbackQueued",
+  ClawbackCancelled = "ClawbackCancelled",
+  AdminClawbackExecuted = "AdminClawbackExecuted",
 }
 
 /** Mapping from EventType to the resulting TradeStatus */

@@ -27,6 +27,11 @@ const GENERATED_TO_EVENT_TYPE: Partial<Record<GeneratedEventType, EventType>> = 
   [GeneratedEventType.DisputeInitiated]: EventType.DisputeInitiated,
   [GeneratedEventType.DisputeResolved]: EventType.DisputeResolved,
   [GeneratedEventType.ClawbackExecuted]: EventType.StreamClawback,
+  // Issue #277 — complete clawback lifecycle telemetry
+  [GeneratedEventType.ClawbackEnabledChanged]: EventType.ClawbackEnabledChanged,
+  [GeneratedEventType.ClawbackQueued]: EventType.ClawbackQueued,
+  [GeneratedEventType.ClawbackCancelled]: EventType.ClawbackCancelled,
+  [GeneratedEventType.AdminClawbackExecuted]: EventType.AdminClawbackExecuted,
 };
 
 /**
@@ -48,6 +53,15 @@ const LEGACY_SYMBOL_ALIASES: Record<string, EventType> = {
   dispute_resolved: EventType.DisputeResolved,
   StreamClawback: EventType.StreamClawback,
   stream_clawback: EventType.StreamClawback,
+  // Issue #277 — clawback lifecycle aliases
+  ClawbackEnabledChanged: EventType.ClawbackEnabledChanged,
+  clawback_enabled_changed: EventType.ClawbackEnabledChanged,
+  ClawbackQueued: EventType.ClawbackQueued,
+  clawback_queued: EventType.ClawbackQueued,
+  ClawbackCancelled: EventType.ClawbackCancelled,
+  clawback_cancelled: EventType.ClawbackCancelled,
+  AdminClawbackExecuted: EventType.AdminClawbackExecuted,
+  admin_clawback_executed: EventType.AdminClawbackExecuted,
 };
 
 function resolveEventType(symbol: string): EventType | undefined {

@@ -454,16 +454,71 @@ pub struct PathPaymentExecutedEvent {
     pub dest_amount: i128,
 }
 
-/// Emitted when an admin performs a clawback on an escrowed trade.
-/// The full trade amount is returned to the buyer; the trade transitions to Cancelled.
-#[contractevent(topics = ["ADMCLW"])]
+/// Emitted when the admin calls `set_clawback_enabled` to toggle the clawback
+/// feature gate on or off (Issue #277).
+///
+/// Only the admin can call `set_clawback_enabled`; this event lets downstream
+/// listeners track every toggle and reconstruct the enable/disable history
+/// without polling storage.
+#[contractevent(topics = ["CLWCHG"])]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AdminClawbackEvent {
-    pub trade_id: u64,
-    pub amount: i128,
+pub struct ClawbackEnabledChangedEvent {
+    pub enabled: bool,
     pub admin: Address,
     pub timestamp: u64,
+    pub schema_version: u32,
 }
+
+/// Emitted when a clawback is queued via the timelock (`queue_clawback`) with
+/// richer context than the generic `TimelockOperationQueued` event (Issue #277).
+///
+/// Provides trade-scoped fields — `trade_id`, `clawback_amount`, `destination`
+/// — so a backend consumer can link the queue event back to a specific trade
+/// without reading the full `QueuedOperation` payload separately.
+#[contractevent(topics = ["CLWQUE"])]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClawbackQueuedEvent {
+    pub operation_id: u64,
+    pub trade_id: u64,
+    pub clawback_amount: i128,
+    pub destination: Address,
+    pub queued_at: u64,
+    pub execute_after: u64,
+    pub admin: Address,
+    pub schema_version: u32,
+}
+
+/// Emitted when a queued clawback is cancelled via `cancel_queued_operation`
+/// with trade-scoped context (Issue #277).
+///
+/// Keeps the full cancel picture in one event: which operation was cancelled,
+/// which trade it targeted, and who cancelled it.
+#[contractevent(topics = ["CLWCAN"])]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClawbackCancelledEvent {
+    pub operation_id: u64,
+    pub trade_id: u64,
+    pub cancelled_at: u64,
+    pub admin: Address,
+    pub schema_version: u32,
+}
+
+/// Emitted when the admin calls `admin_clawback` (immediate, non-timelocked
+/// path) with the same field set as `ClawbackExecutedEvent` but a distinct
+/// topic so subscribers can filter by path (Issue #277).
+#[contractevent(topics = ["ADMEXE"])]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdminClawbackExecutedEvent {
+    pub trade_id: u64,
+    pub clawback_amount: i128,
+    pub remaining_amount: i128,
+    pub destination: Address,
+    pub admin: Address,
+    pub partial: bool,
+    pub schema_version: u32,
+}
+
+
 
 // ---------------------------------------------------------------------------
 // Contract error codes for admin clawback failures (Issue #97)
@@ -1748,6 +1803,23 @@ impl EscrowContract {
         }
         .publish(&env);
 
+        // Emit richer trade-scoped clawback queue event (Issue #277)
+        ClawbackQueuedEvent {
+            operation_id,
+            trade_id,
+            clawback_amount,
+            destination,
+            queued_at: now,
+            execute_after,
+            admin: env
+                .storage()
+                .instance()
+                .get(&DataKey::Admin)
+                .expect("Not initialized"),
+            schema_version: EVENT_SCHEMA_VERSION,
+        }
+        .publish(&env);
+
         Self::bump_instance_ttl(&env);
         operation_id
     }
@@ -1858,6 +1930,22 @@ impl EscrowContract {
             admin,
         }
         .publish(&env);
+
+        // For clawback operations, also emit the trade-scoped cancellation event (Issue #277)
+        if let TimelockOpPayload::Clawback(ref clawback_op) = queued_op.payload {
+            ClawbackCancelledEvent {
+                operation_id,
+                trade_id: clawback_op.trade_id,
+                cancelled_at: now,
+                admin: env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::Admin)
+                    .expect("Not initialized"),
+                schema_version: EVENT_SCHEMA_VERSION,
+            }
+            .publish(&env);
+        }
 
         Self::bump_instance_ttl(&env);
     }
@@ -1988,8 +2076,20 @@ impl EscrowContract {
             trade_id,
             clawback_amount,
             remaining_amount,
+            destination: destination.clone(),
+            admin: admin.clone(),
+            schema_version: EVENT_SCHEMA_VERSION,
+        }
+        .publish(&env);
+
+        // Also emit the admin-specific event for subscribers filtering by path (Issue #277)
+        AdminClawbackExecutedEvent {
+            trade_id,
+            clawback_amount,
+            remaining_amount,
             destination,
             admin,
+            partial: remaining_amount > 0,
             schema_version: EVENT_SCHEMA_VERSION,
         }
         .publish(&env);
@@ -2020,6 +2120,15 @@ impl EscrowContract {
         env.storage()
             .instance()
             .set(&DataKey::ClawbackEnabled, &enabled);
+
+        ClawbackEnabledChangedEvent {
+            enabled,
+            admin,
+            timestamp: env.ledger().timestamp(),
+            schema_version: EVENT_SCHEMA_VERSION,
+        }
+        .publish(&env);
+
         Self::bump_instance_ttl(&env);
     }
 

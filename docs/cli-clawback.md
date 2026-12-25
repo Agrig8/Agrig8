@@ -121,6 +121,12 @@ curl -X POST https://soroban-testnet.stellar.org \
   to be broadcast, reducing the risk of accidental execution.
 - All clawback operations are recorded on-chain via `AdminClawbackEvent` and in
   the trade history. There is no way to undo a submitted clawback.
+  - `admin_clawback` (immediate path) emits both `ClawbackExecutedEvent` (`CLWBCK`) and
+    `AdminClawbackExecutedEvent` (`ADMEXE`), which includes a `partial` flag.
+  - `queue_clawback` emits `ClawbackQueuedEvent` (`CLWQUE`) in addition to the generic timelock event.
+  - `cancel_queued_operation` emits `ClawbackCancelledEvent` (`CLWCAN`) when the cancelled operation is a clawback.
+  - `set_clawback_enabled` emits `ClawbackEnabledChangedEvent` (`CLWCHG`) on every toggle.
+  See `docs/admin_clawback_function.md` for the full event table.
 
 ---
 

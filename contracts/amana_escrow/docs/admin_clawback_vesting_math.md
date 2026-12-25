@@ -62,3 +62,19 @@ In summary:
 |------|---------------|
 | `tests/clawback_invariant_tests.rs` | Arithmetic invariants, conservation, edge cases (1 stroop, MAX_TRADE_VALUE), history record, multi-trade isolation |
 | `tests/clawback_access_control_tests.rs` | Access control for every role; status-gate rejections for non-Funded states |
+| `tests/partial_clawback_tests.rs` | Partial clawback reduces `trade.amount`, successive partials, full clawback cancels trade, over-clawback rejection |
+
+## Lifecycle telemetry (Issue #277)
+
+`admin_clawback` now emits two events per call:
+
+| Topic | Struct | Purpose |
+|---|---|---|
+| `CLWBCK` | `ClawbackExecutedEvent` | Primary timelocked and immediate clawback event (backward-compatible) |
+| `ADMEXE` | `AdminClawbackExecutedEvent` | Immediate-path specific event; includes `partial` flag distinguishing partial from full clawbacks |
+
+The toggle function `set_clawback_enabled` emits `ClawbackEnabledChangedEvent` (`CLWCHG`).
+The queue function `queue_clawback` emits `ClawbackQueuedEvent` (`CLWQUE`) with trade-scoped fields.
+The cancel function `cancel_queued_operation` emits `ClawbackCancelledEvent` (`CLWCAN`) when cancelling a clawback operation.
+
+See `docs/admin_clawback_function.md` for the full event reference table.
