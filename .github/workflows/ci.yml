@@ -194,6 +194,21 @@ jobs:
             }
           "
 
+      - name: Enforce bundle size budgets (blocking)
+        if: needs.changes.outputs.frontend == 'true'
+        run: node scripts/bundle-size-report.mjs --budget-check .next
+
+      - name: Lighthouse CI audit (blocking)
+        if: needs.changes.outputs.frontend == 'true'
+        run: |
+          pnpm dlx @lhci/cli@0.14.x autorun --config=lighthouserc.json
+        env:
+          LHCI_BUILD_CONTEXT__CURRENT_HASH: ${{ github.sha }}
+          LHCI_BUILD_CONTEXT__COMMIT_TIME: ${{ github.event.head_commit.timestamp }}
+          LHCI_BUILD_CONTEXT__CURRENT_BRANCH: ${{ github.ref_name }}
+          LHCI_BUILD_CONTEXT__GITHUB_REPO_SLUG: ${{ github.repository }}
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:4000
+
       - name: A11y axe audit (blocking)
         if: needs.changes.outputs.frontend == 'true'
         run: pnpm test src/__tests__/accessibility --verbose

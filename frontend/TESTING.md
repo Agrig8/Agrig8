@@ -112,3 +112,66 @@ without rendering a component tree:
 
 When adding a new admin page, prefer extracting this kind of logic into a
 sibling `helpers.ts` rather than defining it inline in the page component.
+
+## Performance Budgets — Issue #330
+
+Performance budgets are enforced in CI as a **blocking gate** in the Frontend Required Gate job. They prevent regressions from landing silently.
+
+### Bundle size budgets
+
+Budgets are declared in [`frontend/performance-budgets.json`](../performance-budgets.json). The file is the single source of truth — both the CI script and the PR comment workflow read from it.
+
+| Route | Absolute gzip limit | Delta allowance |
+|---|---|---|
+| `trades` | 100 KiB | 5 KiB |
+| `streams` | 100 KiB | 5 KiB |
+| `vault` | 80 KiB | 5 KiB |
+| `admin-audit` | 120 KiB | 10 KiB |
+| `mediator-disputes` | 100 KiB | 5 KiB |
+| _(global)_ | — | 10 KiB |
+
+The enforcement script is `frontend/scripts/bundle-size-report.mjs`. It runs in two modes:
+
+```bash
+# Blocking check on the current build only (no baseline needed)
+node scripts/bundle-size-report.mjs --budget-check .next
+
+# Full comparison (generates PR comment report)
+node scripts/bundle-size-report.mjs .next <base-build> report.json <sha> <base-sha>
+```
+
+CI fails (non-zero exit) when:
+- The global gzip delta vs. the base branch exceeds `global.allowanceBytes` (10 KiB), or
+- Any route's total gzip JS size exceeds its `absoluteGzipLimitBytes`.
+
+### Lighthouse thresholds
+
+Lighthouse CI is wired into the Frontend Required Gate as a blocking step. All three assertions use `"error"` severity so they fail the build.
+
+| Metric | Threshold | Why |
+|---|---|---|
+| Largest Contentful Paint (LCP) | ≤ 2 500 ms | "Good" threshold per [web.dev/lcp](https://web.dev/articles/lcp) |
+| Total Blocking Time (TBT) | ≤ 300 ms | "Good" threshold per [web.dev/tbt](https://web.dev/articles/tbt) |
+| Cumulative Layout Shift (CLS) | ≤ 0.02 | "Good" threshold per [web.dev/cls](https://web.dev/articles/cls) |
+
+Thresholds are set in [`frontend/lighthouserc.json`](../lighthouserc.json) and mirrored in `performance-budgets.json` (`lighthouse` key) for reference.
+
+### Trade list render budget
+
+`TradeListItem` is wrapped with `React.memo` (`TradeListItemMemo`) and all derived values (`truncatedAddress`, `shareUrl`) are memoized with `useMemo`. This guarantees that adding a single new trade to the list re-renders exactly one row, not the entire list.
+
+The render-budget test lives at:
+```
+src/components/trade/__tests__/trade-list.render-budget.test.tsx
+```
+
+It uses a render-count spy to assert that:
+- Appending one item triggers exactly 1 component call.
+- Unrelated parent state changes (e.g. filter tab, toast state) trigger 0 component calls on existing rows.
+
+Run it locally:
+
+```bash
+# From frontend/
+pnpm test src/components/trade/__tests__/trade-list.render-budget.test.tsx --verbose
+```
