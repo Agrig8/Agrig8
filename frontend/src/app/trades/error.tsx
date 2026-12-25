@@ -9,6 +9,7 @@
  */
 
 import { useEffect } from "react";
+import { t } from "@/lib/i18n";
 import { generateCorrelationId, resolveCorrelationId } from "@/lib/correlationId";
 import { reportBoundaryError } from "@/lib/errorReporter";
 import { ErrorBoundaryFallbackPage } from "@/components/ui/ErrorBoundaryFallbackPage";
@@ -43,7 +44,7 @@ export default function TradesError({ error, reset }: TradesErrorProps) {
       errorMessage={
         process.env.NODE_ENV !== "production" ? error.message : undefined
       }
-      backLabel="Back to trades"
+      backLabel={t("trade.backToTradesLink")}
       backHref="/trades"
     />
   );

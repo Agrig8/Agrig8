@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 
 export type EscrowStageStatus = "completed" | "current" | "pending";
 
@@ -21,23 +22,23 @@ export interface TradeStatusTimelineProps {
 const ESCROW_STAGES: Omit<EscrowStage, "status">[] = [
   {
     id: "pending",
-    title: "Trade Created",
-    description: "The trade has been created and is awaiting funding from both parties.",
+    title: t("trade.stage.pending.title"),
+    description: t("trade.stage.pending.description"),
   },
   {
     id: "funded",
-    title: "Escrow Funded",
-    description: "Funds have been deposited into the escrow contract and the trade is active.",
+    title: t("trade.stage.funded.title"),
+    description: t("trade.stage.funded.description"),
   },
   {
     id: "in_transit",
-    title: "In Transit",
-    description: "Goods are being transported. The buyer will confirm delivery.",
+    title: t("trade.stage.inTransit.title"),
+    description: t("trade.stage.inTransit.description"),
   },
   {
     id: "settled",
-    title: "Settled",
-    description: "Delivery confirmed and funds have been released to the seller.",
+    title: t("trade.stage.settled.title"),
+    description: t("trade.stage.settled.description"),
   },
 ];
 
@@ -100,12 +101,6 @@ const NODE_CLASS: Record<EscrowStageStatus, string> = {
   pending: "bg-elevated text-text-muted border-border-default",
 };
 
-const STATUS_LABEL: Record<EscrowStageStatus, string> = {
-  completed: "Completed",
-  current: "Current stage",
-  pending: "Upcoming",
-};
-
 /**
  * Accessible escrow trade status timeline.
  *
@@ -115,7 +110,7 @@ const STATUS_LABEL: Record<EscrowStageStatus, string> = {
  */
 export function TradeStatusTimeline({
   stages,
-  label = "Trade status timeline",
+  label = t("trade.transactionTimeline"),
   className = "",
 }: TradeStatusTimelineProps) {
   return (
@@ -124,6 +119,13 @@ export function TradeStatusTimeline({
         {stages.map((stage, index) => {
           const isLast = index === stages.length - 1;
           const isCurrent = stage.status === "current";
+
+          const statusLabel =
+            stage.status === "completed"
+              ? t("trade.stageStatus.completed")
+              : stage.status === "current"
+              ? t("trade.stageStatus.current")
+              : t("trade.stageStatus.pending");
 
           return (
             <li
@@ -159,14 +161,14 @@ export function TradeStatusTimeline({
                   >
                     {stage.title}
                     {/* Visually hidden status so colour is not the only cue */}
-                    <span className="sr-only"> — {STATUS_LABEL[stage.status]}</span>
+                    <span className="sr-only"> — {statusLabel}</span>
                   </p>
                   {isCurrent && (
                     <span
                       aria-hidden="true"
                       className="text-[10px] px-1.5 py-0.5 rounded bg-status-warning/10 text-status-warning border border-status-warning/20 font-semibold tracking-wide uppercase flex-shrink-0"
                     >
-                      Active
+                      {t("trade.stageStatus.active")}
                     </span>
                   )}
                 </div>

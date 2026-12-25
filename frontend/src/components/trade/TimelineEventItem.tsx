@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 import type { TransactionEvent, TransactionEventStatus } from "@/types/trade";
 
 interface TimelineEventItemProps {
@@ -9,14 +10,19 @@ interface TimelineEventItemProps {
   isLast: boolean;
 }
 
-const ACTOR_LABELS: Record<TransactionEvent["actor"], string> = {
-  system: "System",
-  buyer: "Buyer",
-  seller: "Seller",
-  driver: "Driver",
-};
+type ActorKey = TransactionEvent["actor"];
 
-const ACTOR_COLORS: Record<TransactionEvent["actor"], string> = {
+function localizeActor(actor: ActorKey): string {
+  const keyMap: Record<ActorKey, string> = {
+    system: t("trade.actor.system"),
+    buyer:  t("trade.actor.buyer"),
+    seller: t("trade.actor.seller"),
+    driver: t("trade.actor.driver"),
+  };
+  return keyMap[actor] ?? actor;
+}
+
+const ACTOR_COLORS: Record<ActorKey, string> = {
   system: "text-status-info",
   buyer: "text-emerald",
   seller: "text-gold",
@@ -89,7 +95,7 @@ export function TimelineEventItem({
           <div className="flex items-center gap-2 flex-shrink-0">
             {isActive && (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-status-warning/10 text-status-warning border border-status-warning/20 font-semibold tracking-wide uppercase">
-                Active
+                {t("trade.stageStatus.active")}
               </span>
             )}
             {event.timestamp && (
@@ -103,7 +109,7 @@ export function TimelineEventItem({
         <span
           className={`text-[11px] font-medium uppercase tracking-wide ${ACTOR_COLORS[event.actor]}`}
         >
-          {ACTOR_LABELS[event.actor]}
+          {localizeActor(event.actor)}
         </span>
 
         {event.description && (
