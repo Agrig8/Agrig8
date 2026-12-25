@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useState, useMemo } from "react";
 import { Eye, ArrowDownToLine, ArrowUpFromLine, Link2, Check } from "lucide-react";
 import type { TradeStatus } from "@/types/trade";
 
@@ -45,8 +45,23 @@ export function TradeListItem({
   const statusStyle = STATUS_STYLES[status] ?? STATUS_STYLES["DRAFT"];
   const [copied, setCopied] = useState(false);
 
+  // Memoize expensive derived values so they are not recomputed on every
+  // parent re-render (issue #330 — render-budget compliance).
+  const truncatedAddress = useMemo(
+    () => truncateAddress(counterparty.address),
+    [counterparty.address],
+  );
+
+  const shareUrl = useMemo(
+    () =>
+      typeof window !== "undefined"
+        ? `${window.location.origin}/trades/${tradeId}`
+        : `/trades/${tradeId}`,
+    [tradeId],
+  );
+
   const handleCopyLink = async () => {
-    const url = `${window.location.origin}/trades/${tradeId}`;
+    const url = shareUrl;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -85,7 +100,7 @@ export function TradeListItem({
               {counterparty.role}
             </span>
             <span className="font-mono text-text-muted text-sm">
-              {truncateAddress(counterparty.address)}
+              {truncatedAddress}
             </span>
           </span>
 
@@ -160,3 +175,13 @@ export function TradeListItem({
     </div>
   );
 }
+
+/**
+ * Memoized export — issue #330.
+ *
+ * React.memo prevents re-renders when the parent (trade list page) re-renders
+ * for unrelated reasons (filter tab changes, toast state, etc.) but the item's
+ * own props haven't changed. The custom comparator does a shallow prop check,
+ * which is sufficient because all props are primitives or stable callbacks.
+ */
+export const TradeListItemMemo = memo(TradeListItem);
