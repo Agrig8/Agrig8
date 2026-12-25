@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 import type { TradeDetail } from "@/types/trade";
 import { formatCngnAmount } from "@/lib/i18n";
 import { TradeAmountRow } from "./TradeAmountRow";
@@ -45,32 +46,32 @@ export function FinancialSummary({ trade }: FinancialSummaryProps) {
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm font-semibold text-text-secondary tracking-wide uppercase">
-          Financial Summary
+          {t("trade.financialSummary")}
         </h2>
-        <span className="text-xs text-text-muted">All amounts in cNGN</span>
+        <span className="text-xs text-text-muted">{t("trade.allAmountsInCngn")}</span>
       </div>
 
       <TradeAmountRow
         amountCngn={trade.vaultAmountLocked}
         amountLocal={ngnEquivalent}
         currencyLocal="NGN"
-        label="Vault Amount Locked"
+        label={t("trade.vaultAmountLocked")}
         highlighted
       />
 
       {/* Line items */}
       <div>
         <FinancialRow
-          label="Asset Value"
+          label={t("trade.assetValue")}
           value={`${formatCngnAmount(trade.assetValue)} cNGN`}
         />
         <FinancialRow
-          label={`Platform Fee (${trade.platformFeePercent}%)`}
+          label={t("trade.platformFee", { percent: String(trade.platformFeePercent) })}
           value={`${formatCngnAmount(trade.platformFee)} cNGN`}
           highlight
         />
         <FinancialRow
-          label="Network Gas Est."
+          label={t("trade.networkGasEst")}
           value={`${trade.networkGasEst} ETH`}
           dimmed
         />
@@ -92,11 +93,10 @@ export function FinancialSummary({ trade }: FinancialSummaryProps) {
         </div>
         <div>
           <p className="text-xs font-semibold text-emerald mb-0.5 tracking-wide">
-            SMART CONTRACT SECURED
+            {t("trade.smartContractSecured")}
           </p>
           <p className="text-xs text-text-secondary leading-relaxed">
-            Funds are programmatically locked. Release occurs only upon
-            multi-sig validation or verified shipment receipt.
+            {t("trade.smartContractBody")}
           </p>
         </div>
       </div>

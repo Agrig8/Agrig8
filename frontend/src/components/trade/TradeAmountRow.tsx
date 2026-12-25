@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import { formatCngnAmount, formatNaira, formatNumber, formatAmount } from "@/lib/i18n";
 import { type CurrencyCode } from "@/lib/currencies";
 
@@ -28,7 +29,7 @@ export function TradeAmountRow({
   amountLocal,
   currencyLocal = "NGN",
   displayCurrency = "NGN",
-  label = "Total Trade Value",
+  label = t("trade.totalTradeValue"),
   highlighted = false,
 }: TradeAmountRowProps) {
   // Format the primary amount using the display currency
@@ -70,7 +71,7 @@ export function TradeAmountRow({
         >
           <path d="M2 5h9M11 3l2 2-2 2M14 11H5M5 9l-2 2 2 2" />
         </svg>
-        <span className="whitespace-nowrap">Stellar Path Payment</span>
+        <span className="whitespace-nowrap">{t("trade.stellarPathPayment")}</span>
       </div>
     </div>
   );

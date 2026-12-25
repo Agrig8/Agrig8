@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/lib/api";
 import type { TradeNote } from "@/types/trade";
 
@@ -72,7 +73,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           ? err.message
           : err instanceof Error
             ? err.message
-            : "Failed to load notes";
+            : t("trade.notesFailed");
       setLoadError(message);
       setLoadState("error");
     }
@@ -135,7 +136,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           ? err.message
           : err instanceof Error
             ? err.message
-            : "Failed to post note";
+            : t("trade.notesPostFailed");
       setSubmitError(message);
       setSubmitState("error");
 
@@ -158,14 +159,14 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
         id="trade-notes-heading"
         className="text-xs uppercase tracking-wide text-text-muted mb-4"
       >
-        Trade Notes
+        {t("trade.notesPanelHeading")}
       </h2>
 
       {/* ── Composer ────────────────────────────────────────────────────── */}
       {token && (
         <form onSubmit={(e) => void handleSubmit(e)} className="mb-5" noValidate>
           <label htmlFor="trade-note-body" className="sr-only">
-            Add a note (max {MAX_CHARS} characters)
+            {t("trade.notesAddLabel", { max: String(MAX_CHARS) })}
           </label>
           <textarea
             id="trade-note-body"
@@ -177,7 +178,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
             }}
             rows={3}
             maxLength={MAX_CHARS + 1} // allow one over so the counter turns red
-            placeholder="Add a note…"
+            placeholder={t("trade.notesPlaceholderAdd")}
             aria-describedby="trade-note-char-count"
             disabled={submitState === "submitting"}
             className="w-full rounded-md border border-border-default bg-bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted resize-none focus:outline-none focus:ring-2 focus:ring-gold disabled:opacity-50 disabled:cursor-not-allowed"
@@ -189,7 +190,9 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
               aria-live="polite"
               className={`text-xs ${overLimit ? "text-status-danger" : "text-text-muted"}`}
             >
-              {remaining < 0 ? `${Math.abs(remaining)} over limit` : `${remaining} remaining`}
+              {overLimit
+                ? t("trade.notesOverLimit", { count: String(Math.abs(remaining)) })
+                : t("trade.notesRemaining", { count: String(remaining) })}
             </p>
 
             <button
@@ -197,7 +200,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
               disabled={!body.trim() || overLimit || submitState === "submitting"}
               className="rounded-lg bg-gold px-3 py-1.5 text-xs font-semibold text-text-inverse transition-colors hover:bg-gold-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {submitState === "submitting" ? "Posting…" : "Post"}
+              {submitState === "submitting" ? t("trade.notesPosting") : t("trade.notesPost")}
             </button>
           </div>
 
@@ -213,7 +216,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
       {loadState === "loading" && (
         <div
           aria-busy="true"
-          aria-label="Loading notes"
+          aria-label={t("trade.notesLoadingLabel")}
           className="flex flex-col gap-3"
           data-testid="notes-loading"
         >
@@ -237,7 +240,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
             onClick={() => void fetchNotes()}
             className="mt-2 text-xs underline text-text-secondary hover:text-text-primary"
           >
-            Retry
+            {t("trade.notesRetry")}
           </button>
         </div>
       )}
@@ -247,36 +250,27 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           className="text-sm text-text-muted text-center py-6"
           data-testid="notes-empty"
         >
-          No notes yet. Be the first to add one.
+          {t("trade.notesEmpty")}
         </p>
       )}
 
       {loadState === "idle" && notes.length > 0 && (
         <ol
-          aria-label="Trade notes list"
+          aria-label={t("trade.notesPanelHeading")}
           className="flex flex-col gap-3"
           data-testid="notes-list"
         >
           {notes.map((note) => (
-            <li
-              key={note.id}
-              className="rounded-md border border-border-default bg-bg-elevated px-4 py-3"
-              data-testid={`note-item-${note.id}`}
-            >
+            <li key={note.id} className="rounded-md border border-border-default bg-bg-elevated px-4 py-3">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-xs font-medium text-text-secondary font-mono">
+                <span className="text-xs font-semibold text-text-secondary font-mono">
                   {formatAuthor(note.authorAddress, note.authorName)}
                 </span>
-                <time
-                  dateTime={note.createdAt}
-                  className="text-xs text-text-muted whitespace-nowrap"
-                >
+                <span className="text-xs text-text-muted whitespace-nowrap">
                   {formatNoteDate(note.createdAt)}
-                </time>
+                </span>
               </div>
-              <p className="text-sm text-text-primary whitespace-pre-wrap break-words">
-                {note.body}
-              </p>
+              <p className="text-sm text-text-primary leading-relaxed">{note.body}</p>
             </li>
           ))}
         </ol>

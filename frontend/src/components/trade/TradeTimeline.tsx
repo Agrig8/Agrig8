@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 import type { TimelineEvent } from "@/types/trade";
 
 interface TradeTimelineProps {
@@ -51,7 +52,7 @@ export function TradeTimeline({ events }: TradeTimelineProps) {
           <path d="M8 2v12M2 4l6 2 6-2" />
         </svg>
         <h2 className="text-sm font-semibold text-text-secondary tracking-wide uppercase">
-          Trade Lifecycle
+          {t("trade.tradLifecycle")}
         </h2>
       </div>
 
@@ -90,7 +91,7 @@ export function TradeTimeline({ events }: TradeTimelineProps) {
                   <div className="flex items-center gap-2 flex-shrink-0">
                     {event.status === "current" && (
                       <span className="text-xs px-2 py-0.5 rounded bg-status-warning/10 text-status-warning border border-status-warning/20 font-medium">
-                        CURRENT STATE
+                        {t("trade.currentState")}
                       </span>
                     )}
                     {event.timestamp && (

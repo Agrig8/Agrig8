@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { t } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useAnalytics } from "@/components/AnalyticsProvider";
 import { useToast } from "@/hooks/useToast";
@@ -14,13 +15,15 @@ import { EmptyState } from "@/components/ui/EmptyState";
 
 type TradeStatus = "all" | "active" | "pending" | "completed" | "disputed";
 
-const FILTERS: { label: string; value: TradeStatus }[] = [
-  { label: "All", value: "all" },
-  { label: "Active", value: "active" },
-  { label: "Pending", value: "pending" },
-  { label: "Completed", value: "completed" },
-  { label: "Disputed", value: "disputed" },
-];
+function getFilters(): { label: string; value: TradeStatus }[] {
+  return [
+    { label: t("trade.filterAll"),       value: "all" },
+    { label: t("trade.filterActive"),    value: "active" },
+    { label: t("trade.filterPending"),   value: "pending" },
+    { label: t("trade.filterCompleted"), value: "completed" },
+    { label: t("trade.filterDisputed"),  value: "disputed" },
+  ];
+}
 
 // Status chip tokens: text = status color, bg = status/10, border = status/20.
 // "completed" and "draft" use neutral surface tokens (no alert color).
@@ -35,6 +38,23 @@ const STATUS_STYLES: Record<string, string> = {
 
 const PAGE_SIZE = 100;
 const ROW_HEIGHT = 52;
+
+/** Map raw API status values to catalog keys. */
+function localizeTradeStatus(status: string): string {
+  const keyMap: Record<string, string> = {
+    active:    t("trade.status.active"),
+    pending:   t("trade.status.pending"),
+    completed: t("trade.status.completed"),
+    disputed:  t("trade.status.disputed"),
+    locked:    t("trade.status.locked"),
+    draft:     t("trade.status.draft"),
+    funded:    t("trade.status.funded"),
+    settled:   t("trade.status.settled"),
+    delivered: t("trade.status.delivered"),
+    cancelled: t("trade.status.cancelled"),
+  };
+  return keyMap[status.toLowerCase()] ?? status;
+}
 
 function TradesTableSkeleton() {
   return (
@@ -99,7 +119,7 @@ export default function TradesPage() {
         setTrades(response.items);
         setTotalPages(response.pagination.totalPages);
       } catch (err) {
-        let errorMessage = "Failed to load trades";
+        let errorMessage = t("common.somethingWentWrong");
         let status = 0;
 
         if (err instanceof ApiError) {
@@ -177,14 +197,13 @@ export default function TradesPage() {
           </button>
         </div>
         <Link href="/trades/create">
-          <Button variant="primary">Create Trade</Button>
+          <Button variant="primary">{t("trade.createTrade")}</Button>
         </Link>
       </div>
 
-      {/* Filter tabs */}
-      <div className="mb-6" role="tablist" aria-label="Trade filters">
+      <div className="mb-6" role="tablist" aria-label={t("trade.filterLabel")}>
         <div className="flex items-center gap-2">
-          {FILTERS.map((filter) => {
+          {getFilters().map((filter) => {
             const isActive = activeFilter === filter.value;
 
             return (
@@ -235,11 +254,11 @@ export default function TradesPage() {
                     />
                   </svg>
                 }
-                title="No trades yet"
-                description="Get started by creating your first trade to begin settling agricultural transactions securely on the blockchain."
+                title={t("trade.emptyTitle")}
+                description={t("trade.emptyDescription")}
                 action={
                   <Link href="/trades/create">
-                    <Button variant="primary" size="lg">Create Your First Trade</Button>
+                    <Button variant="primary" size="lg">{t("trade.createFirstTrade")}</Button>
                   </Link>
                 }
                 className="py-20"
@@ -252,11 +271,11 @@ export default function TradesPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border-default bg-surface-1">
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">ID</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Counterparty</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Amount</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Status</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Created</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colId")}</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colCounterparty")}</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colAmount")}</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colStatus")}</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colCreated")}</th>
                     </tr>
                   </thead>
                 </table>
@@ -280,7 +299,7 @@ export default function TradesPage() {
                       <div className="text-text-primary">{trade.amountCngn} cNGN</div>
                       <div>
                         <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
-                          {trade.status}
+                          {localizeTradeStatus(trade.status)}
                         </span>
                       </div>
                       <div className="text-text-secondary">{formatDate(trade.createdAt)}</div>
@@ -300,15 +319,15 @@ export default function TradesPage() {
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <span className="text-gold font-mono text-sm">{trade.tradeId.slice(0, 12)}…</span>
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize flex-shrink-0 ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
-                        {trade.status}
+                        {localizeTradeStatus(trade.status)}
                       </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                      <dt className="text-text-muted">Counterparty</dt>
+                      <dt className="text-text-muted">{t("trade.colCounterparty")}</dt>
                       <dd className="text-text-secondary font-mono truncate">{formatAddress(trade.sellerAddress)}</dd>
-                      <dt className="text-text-muted">Amount</dt>
+                      <dt className="text-text-muted">{t("trade.colAmount")}</dt>
                       <dd className="text-text-primary">{trade.amountCngn} cNGN</dd>
-                      <dt className="text-text-muted">Created</dt>
+                      <dt className="text-text-muted">{t("trade.colCreated")}</dt>
                       <dd className="text-text-secondary">{formatDate(trade.createdAt)}</dd>
                     </dl>
                   </Link>
@@ -329,14 +348,14 @@ export default function TradesPage() {
                   disabled={page === 1}
                   className="px-3 py-1.5 rounded-md border border-border-default hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  Previous
+                  {t("common.back")}
                 </button>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
                   className="px-3 py-1.5 rounded-md border border-border-default hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  Next
+                  {t("common.continue")}
                 </button>
               </div>
             </div>

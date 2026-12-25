@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { StrKey } from "@stellar/stellar-sdk";
-import { formatNaira, formatNumber } from "@/lib/i18n";
+import { t, formatNaira, formatNumber } from "@/lib/i18n";
 import { useTrade } from "../TradeContext";
 import { validateStep1 } from "../validation";
 import { loadTemplates, type TradeTemplate } from "@/lib/tradeTemplates";
@@ -19,7 +19,7 @@ function TemplatePicker() {
   const handleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const id = e.target.value;
     if (!id) return;
-    const template = templates.find((t) => t.id === id);
+    const template = templates.find((tmpl) => tmpl.id === id);
     if (template) {
       loadTemplate(template.data);
     }
@@ -29,7 +29,7 @@ function TemplatePicker() {
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor="template-picker" className="text-sm text-text-secondary">
-        Start from template
+        {t("trade.startFromTemplate")}
       </label>
       <select
         id="template-picker"
@@ -38,15 +38,15 @@ function TemplatePicker() {
         onChange={handleChange}
         className="bg-bg-input border border-border-default rounded-md px-4 py-3 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
       >
-        <option value="">Use a template...</option>
-        {templates.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name}
+        <option value="">{t("trade.useTemplate")}</option>
+        {templates.map((tmpl) => (
+          <option key={tmpl.id} value={tmpl.id}>
+            {tmpl.name}
           </option>
         ))}
       </select>
       <p className="text-xs text-text-muted mt-0.5">
-        Selecting a template prefills the form — you can edit any field.
+        {t("trade.templateHint")}
       </p>
     </div>
   );
@@ -103,7 +103,7 @@ export default function Step1Details() {
       <TemplatePicker />
 
       <div className="flex flex-col gap-1">
-        <label htmlFor="commodity" className="text-sm text-text-secondary">Commodity</label>
+        <label htmlFor="commodity" className="text-sm text-text-secondary">{t("trade.commodity")}</label>
         <select
           id="commodity"
           value={data.commodity}
@@ -113,7 +113,7 @@ export default function Step1Details() {
           onBlur={() => handleBlur("commodity")}
           className="bg-bg-input border border-border-default rounded-md px-4 py-3 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
         >
-          <option value="">Select commodity</option>
+          <option value="">{t("trade.selectCommodity")}</option>
           {COMMODITIES.map((c) => (
             <option key={c} value={c}>{c}</option>
           ))}
@@ -127,7 +127,7 @@ export default function Step1Details() {
 
       <div className="flex gap-4">
         <div className="flex flex-col gap-1 flex-1">
-          <label htmlFor="quantity" className="text-sm text-text-secondary">Quantity</label>
+          <label htmlFor="quantity" className="text-sm text-text-secondary">{t("trade.quantity")}</label>
           <input
             id="quantity"
             type="number"
@@ -147,7 +147,7 @@ export default function Step1Details() {
           )}
         </div>
         <div className="flex flex-col gap-1 w-36">
-          <label htmlFor="unit" className="text-sm text-text-secondary">Unit</label>
+          <label htmlFor="unit" className="text-sm text-text-secondary">{t("trade.unit")}</label>
           <select
             id="unit"
             value={data.unit}
@@ -164,7 +164,7 @@ export default function Step1Details() {
       <div className="flex gap-4">
         <div className="flex flex-col gap-1 flex-1">
           <label htmlFor="price-per-unit" className="text-sm text-text-secondary">
-            Price per unit ({data.currency || "NGN"})
+            {t("trade.pricePerUnit", { currency: data.currency || "NGN" })}
           </label>
           <input
             id="price-per-unit"
@@ -185,7 +185,7 @@ export default function Step1Details() {
           )}
         </div>
         <div className="flex flex-col gap-1 w-28">
-          <label htmlFor="currency" className="text-sm text-text-secondary">Currency</label>
+          <label htmlFor="currency" className="text-sm text-text-secondary">{t("trade.currency")}</label>
           <select
             id="currency"
             value={data.currency}
@@ -199,18 +199,18 @@ export default function Step1Details() {
       </div>
 
       {/* Total preview */}
-      <div 
+      <div
         className="flex items-center justify-between rounded-lg bg-bg-elevated px-4 py-3 border border-border-default"
         role="status"
         aria-live="polite"
-        aria-label="Estimated total trade value"
+        aria-label={t("trade.estimatedTotal")}
       >
-        <span className="text-sm text-text-secondary">Estimated Total</span>
+        <span className="text-sm text-text-secondary">{t("trade.estimatedTotal")}</span>
         <span className="text-gold font-semibold">{totalDisplay}</span>
       </div>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor="seller-address" className="text-sm text-text-secondary">Seller Stellar Address</label>
+        <label htmlFor="seller-address" className="text-sm text-text-secondary">{t("trade.sellerAddress")}</label>
         <input
           id="seller-address"
           type="text"
@@ -230,7 +230,7 @@ export default function Step1Details() {
       </div>
 
       <div className="flex flex-col gap-1">
-        <label htmlFor="buyer-address" className="text-sm text-text-secondary">Buyer Stellar Address</label>
+        <label htmlFor="buyer-address" className="text-sm text-text-secondary">{t("trade.buyerAddress")}</label>
         <input
           id="buyer-address"
           type="text"
@@ -254,7 +254,7 @@ export default function Step1Details() {
         onClick={handleContinue}
         className="mt-2 h-12 rounded-full bg-gradient-gold-cta text-text-inverse font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
       >
-        Continue to Negotiation
+        {t("trade.continueToNegotiation")}
       </button>
     </div>
   );
