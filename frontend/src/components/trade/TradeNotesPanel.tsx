@@ -12,6 +12,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { TradeNote } from "@/types/trade";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 const MAX_CHARS = 500;
 
@@ -37,6 +39,7 @@ interface TradeNotesPanelProps {
 }
 
 export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
+  const { locale } = useLocale();
   const [notes, setNotes] = useState<TradeNote[]>([]);
   const [loadState, setLoadState] = useState<"idle" | "loading" | "error">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -60,7 +63,6 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
 
     try {
       const result = await api.trades.getNotes(token, tradeId);
-      // Sort newest-first.
       const sorted = [...result.notes].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
@@ -93,7 +95,6 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
     const trimmed = body.trim();
     if (!trimmed || !token) return;
 
-    // Build an optimistic placeholder note.
     const optimisticId = `optimistic-${Date.now()}`;
     const optimisticNote: TradeNote = {
       id: optimisticId,
@@ -103,7 +104,6 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
       createdAt: new Date().toISOString(),
     };
 
-    // Show it immediately at the top of the list.
     setNotes((prev) => [optimisticNote, ...prev]);
     setBody("");
     setSubmitState("submitting");
@@ -112,7 +112,6 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
     try {
       const result = await api.trades.addNote(token, tradeId, { body: trimmed });
 
-      // Replace the optimistic entry with the confirmed note from the server.
       const confirmed: TradeNote = {
         id: result.note.id,
         tradeId: result.note.tradeId,
@@ -126,9 +125,8 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
       );
       setSubmitState("idle");
     } catch (err) {
-      // Rollback: remove the optimistic entry.
       setNotes((prev) => prev.filter((n) => n.id !== optimisticId));
-      setBody(trimmed); // restore what the user typed
+      setBody(trimmed);
 
       const message =
         err instanceof ApiError
@@ -139,7 +137,6 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
       setSubmitError(message);
       setSubmitState("error");
 
-      // Re-focus the textarea so the user can try again.
       textareaRef.current?.focus();
     }
   }
@@ -158,14 +155,14 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
         id="trade-notes-heading"
         className="text-xs uppercase tracking-wide text-text-muted mb-4"
       >
-        Trade Notes
+        {t("trade.notes.heading", { locale })}
       </h2>
 
       {/* ── Composer ────────────────────────────────────────────────────── */}
       {token && (
         <form onSubmit={(e) => void handleSubmit(e)} className="mb-5" noValidate>
           <label htmlFor="trade-note-body" className="sr-only">
-            Add a note (max {MAX_CHARS} characters)
+            {t("trade.notes.srLabel", { locale, params: { max: String(MAX_CHARS) } })}
           </label>
           <textarea
             id="trade-note-body"
@@ -176,8 +173,8 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
               setSubmitError(null);
             }}
             rows={3}
-            maxLength={MAX_CHARS + 1} // allow one over so the counter turns red
-            placeholder="Add a note…"
+            maxLength={MAX_CHARS + 1}
+            placeholder={t("trade.notes.placeholder", { locale })}
             aria-describedby="trade-note-char-count"
             disabled={submitState === "submitting"}
             className="w-full rounded-md border border-border-default bg-bg-elevated px-3 py-2 text-sm text-text-primary placeholder:text-text-muted resize-none focus:outline-none focus:ring-2 focus:ring-gold disabled:opacity-50 disabled:cursor-not-allowed"
@@ -189,7 +186,9 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
               aria-live="polite"
               className={`text-xs ${overLimit ? "text-status-danger" : "text-text-muted"}`}
             >
-              {remaining < 0 ? `${Math.abs(remaining)} over limit` : `${remaining} remaining`}
+              {overLimit
+                ? t("trade.notes.charOverLimit", { locale, params: { over: String(Math.abs(remaining)) } })
+                : t("trade.notes.charRemaining", { locale, params: { remaining: String(remaining) } })}
             </p>
 
             <button
@@ -197,7 +196,9 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
               disabled={!body.trim() || overLimit || submitState === "submitting"}
               className="rounded-lg bg-gold px-3 py-1.5 text-xs font-semibold text-text-inverse transition-colors hover:bg-gold-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {submitState === "submitting" ? "Posting…" : "Post"}
+              {submitState === "submitting"
+                ? t("trade.notes.postingLabel", { locale })
+                : t("trade.notes.post", { locale })}
             </button>
           </div>
 
@@ -213,7 +214,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
       {loadState === "loading" && (
         <div
           aria-busy="true"
-          aria-label="Loading notes"
+          aria-label={t("common.loading", { locale })}
           className="flex flex-col gap-3"
           data-testid="notes-loading"
         >
@@ -237,7 +238,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
             onClick={() => void fetchNotes()}
             className="mt-2 text-xs underline text-text-secondary hover:text-text-primary"
           >
-            Retry
+            {t("trade.notes.retryLabel", { locale })}
           </button>
         </div>
       )}
@@ -247,13 +248,13 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           className="text-sm text-text-muted text-center py-6"
           data-testid="notes-empty"
         >
-          No notes yet. Be the first to add one.
+          {t("trade.notes.noNotes", { locale })}
         </p>
       )}
 
       {loadState === "idle" && notes.length > 0 && (
         <ol
-          aria-label="Trade notes list"
+          aria-label={t("trade.notes.heading", { locale })}
           className="flex flex-col gap-3"
           data-testid="notes-list"
         >
