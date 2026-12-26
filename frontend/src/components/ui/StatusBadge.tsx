@@ -10,6 +10,8 @@ import {
   Clock,
   LucideProps,
 } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 // ── Types ────────────────────────────────────────────────────────
 
@@ -30,7 +32,7 @@ export interface StatusBadgeProps {
 // ── Status config map ────────────────────────────────────────────
 
 interface StatusConfig {
-  label: string;
+  labelKey: Parameters<typeof t>[0];
   icon: React.ComponentType<LucideProps>;
   dot: string;       // dot background color
   badge: string;     // badge bg + text + border
@@ -38,42 +40,42 @@ interface StatusConfig {
 
 const STATUS_MAP: Record<TradeStatus, StatusConfig> = {
   delivered: {
-    label: "Delivered",
+    labelKey: "trade.status.delivered",
     icon: CheckCircle,
     dot: "bg-status-success",
     badge:
       "bg-status-success/10 text-status-success border-status-success/25",
   },
   "in-transit": {
-    label: "In Transit",
+    labelKey: "trade.status.inTransit",
     icon: Truck,
     dot: "bg-status-warning",
     badge:
       "bg-status-warning/10 text-status-warning border-status-warning/25",
   },
   disputed: {
-    label: "Disputed",
+    labelKey: "trade.status.disputed",
     icon: AlertTriangle,
     dot: "bg-status-danger",
     badge:
       "bg-status-danger/10 text-status-danger border-status-danger/25",
   },
   locked: {
-    label: "Funds Locked",
+    labelKey: "trade.status.locked",
     icon: Lock,
     dot: "bg-status-locked",
     badge:
       "bg-status-locked/10 text-status-locked border-status-locked/25",
   },
   draft: {
-    label: "Draft",
+    labelKey: "trade.status.draft",
     icon: FileText,
     dot: "bg-status-draft",
     badge:
       "bg-status-draft/10 text-status-draft border-status-draft/25",
   },
   pending: {
-    label: "Pending",
+    labelKey: "trade.status.pending",
     icon: Clock,
     dot: "bg-status-info",
     badge:
@@ -103,9 +105,11 @@ export function StatusBadge({
   size = "md",
   showIcon = true,
 }: StatusBadgeProps) {
+  const { locale } = useLocale();
   const config = STATUS_MAP[status];
   const sizeConfig = SIZE_MAP[size];
   const IconComponent = config.icon;
+  const label = t(config.labelKey, { locale });
 
   return (
     <span
@@ -128,7 +132,7 @@ export function StatusBadge({
           className={`rounded-full shrink-0 ${sizeConfig.dot} ${config.dot}`}
         />
       )}
-      {config.label}
+      {label}
     </span>
   );
 }

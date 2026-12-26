@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 import { useAnalytics } from "@/components/AnalyticsProvider";
 import { useToast } from "@/hooks/useToast";
+import { useLocale } from "@/hooks/useLocale";
 import { api, ApiError, TradeResponse } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { NavButton } from "@/components/ui/Navigation";
@@ -13,14 +15,6 @@ import { VirtualizedList } from "@/components/ui/VirtualizedList";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 type TradeStatus = "all" | "active" | "pending" | "completed" | "disputed";
-
-const FILTERS: { label: string; value: TradeStatus }[] = [
-  { label: "All", value: "all" },
-  { label: "Active", value: "active" },
-  { label: "Pending", value: "pending" },
-  { label: "Completed", value: "completed" },
-  { label: "Disputed", value: "disputed" },
-];
 
 // Status chip tokens: text = status color, bg = status/10, border = status/20.
 // "completed" and "draft" use neutral surface tokens (no alert color).
@@ -39,7 +33,6 @@ const ROW_HEIGHT = 52;
 function TradesTableSkeleton() {
   return (
     <div className="rounded-lg border border-border-default overflow-hidden shadow-elev-1">
-      {/* Header: surface-1 (card level) */}
       <div className="border-b border-border-default bg-surface-1 px-4 py-3">
         <div className="grid grid-cols-5 gap-4">
           <Skeleton className="h-3 w-14" />
@@ -49,7 +42,6 @@ function TradesTableSkeleton() {
           <Skeleton className="h-3 w-20" />
         </div>
       </div>
-      {/* Rows: surface-0 (canvas) */}
       <div className="divide-y divide-border-default bg-surface-0">
         {Array.from({ length: 6 }).map((_, index) => (
           <div key={index} className="grid grid-cols-5 gap-4 px-4 py-4">
@@ -69,12 +61,22 @@ export default function TradesPage() {
   const { token, isAuthenticated } = useAuth();
   const { trackApiFailure, trackFunnelStep } = useAnalytics();
   const { addToast } = useToast();
+  const { locale } = useLocale();
   const [activeFilter, setActiveFilter] = useState<TradeStatus>("all");
   const [page, setPage] = useState(1);
   const [trades, setTrades] = useState<TradeResponse[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Filter definitions resolved from catalog at render time
+  const FILTERS: { label: string; value: TradeStatus }[] = [
+    { label: t("trade.filter.all", { locale }), value: "all" },
+    { label: t("trade.filter.active", { locale }), value: "active" },
+    { label: t("trade.filter.pending", { locale }), value: "pending" },
+    { label: t("trade.filter.completed", { locale }), value: "completed" },
+    { label: t("trade.filter.disputed", { locale }), value: "disputed" },
+  ];
 
   useEffect(() => {
     trackFunnelStep("trade_page_view", { filter: activeFilter });
@@ -177,12 +179,12 @@ export default function TradesPage() {
           </button>
         </div>
         <Link href="/trades/create">
-          <Button variant="primary">Create Trade</Button>
+          <Button variant="primary">{t("trade.empty.createTrade", { locale })}</Button>
         </Link>
       </div>
 
       {/* Filter tabs */}
-      <div className="mb-6" role="tablist" aria-label="Trade filters">
+      <div className="mb-6" role="tablist" aria-label={t("trade.filter.all", { locale })}>
         <div className="flex items-center gap-2">
           {FILTERS.map((filter) => {
             const isActive = activeFilter === filter.value;
@@ -235,11 +237,13 @@ export default function TradesPage() {
                     />
                   </svg>
                 }
-                title="No trades yet"
-                description="Get started by creating your first trade to begin settling agricultural transactions securely on the blockchain."
+                title={t("trade.empty.noTradesTitle", { locale })}
+                description={t("trade.empty.noTradesDescription", { locale })}
                 action={
                   <Link href="/trades/create">
-                    <Button variant="primary" size="lg">Create Your First Trade</Button>
+                    <Button variant="primary" size="lg">
+                      {t("trade.empty.noTradesCta", { locale })}
+                    </Button>
                   </Link>
                 }
                 className="py-20"
@@ -252,11 +256,21 @@ export default function TradesPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border-default bg-surface-1">
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">ID</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Counterparty</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Amount</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Status</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">Created</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.idHeader", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.counterparty", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.amountHeader", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.statusHeader", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.createdHeader", { locale })}
+                      </th>
                     </tr>
                   </thead>
                 </table>
@@ -304,11 +318,11 @@ export default function TradesPage() {
                       </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                      <dt className="text-text-muted">Counterparty</dt>
+                      <dt className="text-text-muted">{t("trade.label.counterparty", { locale })}</dt>
                       <dd className="text-text-secondary font-mono truncate">{formatAddress(trade.sellerAddress)}</dd>
-                      <dt className="text-text-muted">Amount</dt>
+                      <dt className="text-text-muted">{t("trade.label.amountHeader", { locale })}</dt>
                       <dd className="text-text-primary">{trade.amountCngn} cNGN</dd>
-                      <dt className="text-text-muted">Created</dt>
+                      <dt className="text-text-muted">{t("trade.label.createdHeader", { locale })}</dt>
                       <dd className="text-text-secondary">{formatDate(trade.createdAt)}</dd>
                     </dl>
                   </Link>
@@ -321,7 +335,7 @@ export default function TradesPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between mt-6 text-sm text-text-secondary">
               <span>
-                Page {page} of {totalPages}
+                {t("trade.label.pageOf", { locale, params: { page: String(page), total: String(totalPages) } })}
               </span>
               <div className="flex gap-2">
                 <button
@@ -329,14 +343,14 @@ export default function TradesPage() {
                   disabled={page === 1}
                   className="px-3 py-1.5 rounded-md border border-border-default hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  Previous
+                  {t("trade.label.previous", { locale })}
                 </button>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
                   className="px-3 py-1.5 rounded-md border border-border-default hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  Next
+                  {t("trade.label.next", { locale })}
                 </button>
               </div>
             </div>
