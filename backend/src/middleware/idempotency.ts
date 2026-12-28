@@ -3,14 +3,42 @@ import { Request, Response, NextFunction } from "express";
 import { redis } from "../lib/redis";
 import { appLogger } from "./logger";
 import { alertService } from "../services/alert.service";
+import { featureFlagService } from "../services/feature-flags.service";
 
 function bodyHash(body: unknown): string {
   const normalized = JSON.stringify(body ?? null);
   return createHash("sha256").update(normalized).digest("hex");
 }
 
-const IDEMPOTENCY_TTL = 60 * 60 * 24; // 24 hours
+/** Feature flag carrying the idempotency key TTL, in seconds (#292). */
+export const IDEMPOTENCY_TTL_FLAG = "idempotency_key_ttl_seconds";
+/** Safe default used when the flag is missing, disabled, or the lookup degrades. */
+export const IDEMPOTENCY_TTL_DEFAULT_SECONDS = 60 * 60 * 24; // 24 hours
+export const IDEMPOTENCY_TTL_MIN_SECONDS = 60; // 1 minute
+export const IDEMPOTENCY_TTL_MAX_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const IDEMPOTENCY_LOCK_TTL = 30; // 30 seconds
+
+/**
+ * Resolves the idempotency key TTL (seconds) for a request from the bounded
+ * feature flag. Never throws: any lookup failure or out-of-range value falls
+ * back to the safe default so idempotency never fails a request.
+ */
+export async function resolveIdempotencyTtlSeconds(): Promise<number> {
+  try {
+    const flag = await featureFlagService.getFlag(IDEMPOTENCY_TTL_FLAG);
+    if (!flag || !flag.enabled || typeof flag.value !== "number" || !Number.isFinite(flag.value)) {
+      return IDEMPOTENCY_TTL_DEFAULT_SECONDS;
+    }
+    const ttl = Math.trunc(flag.value);
+    if (ttl < IDEMPOTENCY_TTL_MIN_SECONDS || ttl > IDEMPOTENCY_TTL_MAX_SECONDS) {
+      return IDEMPOTENCY_TTL_DEFAULT_SECONDS;
+    }
+    return ttl;
+  } catch (error) {
+    appLogger.error({ error }, "Failed to resolve idempotency TTL flag; using default");
+    return IDEMPOTENCY_TTL_DEFAULT_SECONDS;
+  }
+}
 /** Seconds a client should wait before retrying a request that is still in flight. */
 export const IDEMPOTENCY_RETRY_AFTER_SECONDS = 1;
 
@@ -32,6 +60,7 @@ export const idempotencyMiddleware = async (
 
   const cacheKey = `idempotency:${req.method}:${req.path}:${key}`;
   const lockKey = `idempotency:lock:${req.method}:${req.path}:${key}`;
+  const ttlSeconds = await resolveIdempotencyTtlSeconds();
 
   try {
     const cachedResponse = await redis.get(cacheKey);
