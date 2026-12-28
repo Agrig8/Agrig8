@@ -837,6 +837,14 @@
         {
           "name": "schema_version",
           "type": "u32"
+        },
+        {
+          "name": "old_max_extensions",
+          "type": "u32"
+        },
+        {
+          "name": "old_max_total_extension_secs",
+          "type": "u64"
         }
       ]
     },
