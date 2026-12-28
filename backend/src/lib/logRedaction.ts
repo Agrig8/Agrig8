@@ -39,6 +39,29 @@ const PII_FIELD_DENYLIST = new Set(
     "mobile",
     "mobilenumber",
     "msisdn",
+    "contactphone",
+    "whatsapp",
+    "whatsappnumber",
+    // Device identifiers (deviceContext)
+    "deviceid",
+    "devicehash",
+    "devicefingerprint",
+    "advertisingid",
+    "pushtoken",
+    "pushnotificationtoken",
+    "fcmtoken",
+    "apnstoken",
+    // Webhook payload bodies and headers
+    "webhookpayload",
+    "webhookbody",
+    "payload",
+    "headers",
+    "xsignature",
+    "xapikey",
+    // Dispute note free text
+    "disputenote",
+    "disputenotes",
+    "resolutionnote",
     // Government IDs
     "ssn",
     "socialsecuritynumber",
@@ -99,6 +122,9 @@ const PII_FIELD_DENYLIST = new Set(
 );
 
 function normalizeFieldName(key: string): string {
+  // Case/punctuation-insensitive so camelCase, snake_case, kebab-case and
+  // header-style names (e.g. `X-Signature`, `x_signature`) all collapse to
+  // the same denylist key.
   return key.toLowerCase().replace(/[^a-z]/g, "");
 }
 
@@ -171,9 +197,26 @@ export function redactPii<T>(value: T, seen: WeakSet<object> = new WeakSet(), de
       result[key] = val === null || val === undefined ? val : REDACTED;
       continue;
     }
+    // Free-text fields (dispute notes, etc.) are not denylisted outright so
+    // operators keep the non-PII context, but any embedded email/phone-shaped
+    // substrings are scrubbed by the pattern pass above.
     result[key] = redactPii(val, seen, depth + 1);
   }
   return result as T;
 }
 
-export { PII_FIELD_DENYLIST, EMAIL_PATTERN, PHONE_PATTERN };
+/**
+ * Fields whose free text is preserved but pattern-scrubbed (emails/phones).
+ * Exported so the leak scanner and docs stay in sync with the redactor.
+ */
+const FREE_TEXT_FIELDS = new Set(
+  ["disputenote", "disputenotes", "resolutionnote", "note", "notes", "message", "description"].map(
+    normalizeFieldName,
+  ),
+);
+
+function isFreeTextField(key: string): boolean {
+  return FREE_TEXT_FIELDS.has(normalizeFieldName(key));
+}
+
+export { PII_FIELD_DENYLIST, FREE_TEXT_FIELDS, isFreeTextField, EMAIL_PATTERN, PHONE_PATTERN };

@@ -134,3 +134,18 @@ export class FeatureFlagService {
 }
 
 export const featureFlagService = new FeatureFlagService();
+
+/**
+ * Feature flag name gating the pluggable fraud-signal provider path (#308).
+ * When disabled (or absent), fraud signal evaluation falls back to the
+ * built-in default provider so existing behavior is unchanged.
+ */
+export const FRAUD_SIGNAL_PROVIDER_FLAG = "pluggable_fraud_signal_provider";
+
+/**
+ * Convenience helper for the fraud-signal provider path. Returns true only when
+ * the `pluggable_fraud_signal_provider` flag is enabled for the given user.
+ */
+export async function isFraudSignalProviderEnabled(userId?: string): Promise<boolean> {
+  return featureFlagService.isEnabled(FRAUD_SIGNAL_PROVIDER_FLAG, userId);
+}

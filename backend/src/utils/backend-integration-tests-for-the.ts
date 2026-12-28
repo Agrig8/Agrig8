@@ -1,4 +1,4 @@
-export interface BackendIntegrationTestsForTheStateInput {
+
   subjectKey: string;
   primaryMetric: number;
   secondaryMetric: number;
