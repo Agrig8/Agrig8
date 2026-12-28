@@ -94,34 +94,56 @@ export class ShutdownOrchestrator {
     }, this.forceExitTimeoutMs);
     this.forceExitTimer.unref();
 
+    let hadError = false;
+
     try {
       // 1. Close HTTP server — stop accepting, drain in-flight requests
-      await withTimeout("http-server", this.drainTimeoutMs, () =>
-        this.closeServer(server),
-      );
-      appLogger.info("HTTP server drained");
-
-      // 2-7. Shut down services in order
-      for (const svc of services) {
-        await withTimeout(svc.name, this.drainTimeoutMs, () =>
-          Promise.resolve(svc.stop()),
+      try {
+        await withTimeout("http-server", this.drainTimeoutMs, () =>
+          this.closeServer(server),
         );
-        appLogger.info({ service: svc.name }, "Service stopped");
+        appLogger.info("HTTP server drained");
+      } catch (err) {
+        hadError = true;
+        appLogger.error({ err }, "Error draining HTTP server — continuing cleanup");
       }
 
-      const elapsed = Date.now() - startMs;
+      // 2-7. Shut down services in order; continue on failure so downstream
+      // external resources (Redis, Postgres) are still closed cleanly.
+      for (const svc of services) {
+        try {
+          await withTimeout(svc.name, this.drainTimeoutMs, () =>
+            Promise.resolve(svc.stop()),
+          );
+          appLogger.info({ service: svc.name }, "Service stopped");
+        } catch (err) {
+          hadError = true;
+          appLogger.error(
+            { service: svc.name, err },
+            "Error stopping service — continuing shutdown sequence",
+          );
+        }
+      }
+    } finally {
+      if (this.forceExitTimer) {
+        clearTimeout(this.forceExitTimer);
+        this.forceExitTimer = null;
+      }
+    }
+
+    const elapsed = Date.now() - startMs;
+    if (hadError) {
+      appLogger.error(
+        { elapsedMs: elapsed },
+        "Shutdown finished with errors — exiting with code 1",
+      );
+      process.exit(1);
+    } else {
       appLogger.info(
         { elapsedMs: elapsed },
         "Shutdown complete — exiting",
       );
       process.exit(0);
-    } catch (err) {
-      const elapsed = Date.now() - startMs;
-      appLogger.error(
-        { err, elapsedMs: elapsed },
-        "Error during shutdown — forcing exit",
-      );
-      process.exit(1);
     }
   }
 

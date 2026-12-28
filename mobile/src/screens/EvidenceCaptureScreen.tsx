@@ -157,10 +157,15 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Upload Evidence</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Upload Evidence</Text>
         <View style={{ width: 60 }} />
       </View>
 
@@ -178,6 +183,8 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
             <TouchableOpacity
               style={styles.doneBtn}
               onPress={() => navigation.navigate('TradeDetail', { tradeId })}
+              accessibilityRole="button"
+              accessibilityLabel="Back to trade"
             >
               <Text style={styles.doneBtnText}>Back to Trade</Text>
             </TouchableOpacity>
@@ -187,7 +194,11 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
             {/* Media type selector */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Evidence Type</Text>
-              <View style={styles.typeRow}>
+              <View
+                style={styles.typeRow}
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Evidence type"
+              >
                 {(['video', 'photo'] as MediaType[]).map((t) => (
                   <TouchableOpacity
                     key={t}
@@ -201,6 +212,12 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
                           }
                     }
                     disabled={uploadState === 'uploading'}
+                    accessibilityRole="radio"
+                    accessibilityLabel={t === 'video' ? 'Video' : 'Photo'}
+                    accessibilityState={{
+                      checked: selectedType === t,
+                      disabled: uploadState === 'uploading',
+                    }}
                   >
                     <Text style={styles.typeIcon}>{t === 'video' ? '🎥' : '📷'}</Text>
                     <Text style={[styles.typeLabel, selectedType === t && styles.typeLabelActive]}>
@@ -227,6 +244,15 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
                 style={[styles.captureArea, captured && styles.captureAreaDone]}
                 onPress={uploadState === 'idle' || uploadState === 'error' ? handleCapture : undefined}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  captured
+                    ? `${captured.name}, ready to upload`
+                    : selectedType === 'video'
+                      ? 'Record video'
+                      : 'Take photo'
+                }
+                accessibilityState={{ disabled: uploadState !== 'idle' && uploadState !== 'error' }}
               >
                 {captured ? (
                   <View style={styles.capturedPreview}>
@@ -245,7 +271,12 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
               </TouchableOpacity>
 
               {captured && uploadState !== 'uploading' && (
-                <TouchableOpacity style={styles.retakeBtn} onPress={handleReset}>
+                <TouchableOpacity
+                  style={styles.retakeBtn}
+                  onPress={handleReset}
+                  accessibilityRole="button"
+                  accessibilityLabel={selectedType === 'video' ? 'Record again' : 'Take photo again'}
+                >
                   <Text style={styles.retakeBtnText}>↩ Retake</Text>
                 </TouchableOpacity>
               )}
@@ -253,7 +284,7 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
 
             {/* Error */}
             {uploadState === 'error' && uploadError && (
-              <View style={styles.errorBanner}>
+              <View style={styles.errorBanner} accessibilityLiveRegion="polite">
                 <Text style={styles.errorText}>Upload failed: {uploadError}</Text>
                 <TouchableOpacity
                   style={styles.retryUploadBtn}
@@ -298,6 +329,8 @@ export default function EvidenceCaptureScreen({ route, navigation }: Props) {
               <TouchableOpacity
                 style={styles.uploadBtn}
                 onPress={handleUpload}
+                accessibilityRole="button"
+                accessibilityLabel={selectedType === 'video' ? 'Upload video' : 'Upload photo'}
               >
                 <Text style={styles.uploadBtnText}>
                   ☁️ Upload {selectedType === 'video' ? 'Video' : 'Photo'}
@@ -323,10 +356,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e0e8e0',
   },
-  backText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500', width: 60 },
+  backText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500' },
+  backButton: { minWidth: 60, minHeight: 44, justifyContent: 'center' },
   headerTitle: { fontSize: 18, fontWeight: '700', color: '#1a3a1a' },
   content: { padding: 16, gap: 16 },
-  tradeRef: { fontSize: 12, color: '#888', fontFamily: 'monospace' },
+  tradeRef: { fontSize: 12, color: '#555', fontFamily: 'monospace' },
   section: {
     backgroundColor: '#fff',
     borderRadius: 12,
@@ -351,7 +385,7 @@ const styles = StyleSheet.create({
   },
   typeBtnActive: { borderColor: '#2d6a2d', backgroundColor: '#f0f8f0' },
   typeIcon: { fontSize: 28 },
-  typeLabel: { fontSize: 14, fontWeight: '600', color: '#888' },
+  typeLabel: { fontSize: 14, fontWeight: '600', color: '#555' },
   typeLabelActive: { color: '#2d6a2d' },
   captureArea: {
     borderRadius: 12,
@@ -366,19 +400,21 @@ const styles = StyleSheet.create({
   captureAreaDone: { borderColor: '#2d6a2d', borderStyle: 'solid', backgroundColor: '#f0f8f0' },
   capturePlaceholder: { alignItems: 'center', gap: 8 },
   captureIcon: { fontSize: 48 },
-  captureLabel: { fontSize: 14, color: '#888' },
+  captureLabel: { fontSize: 14, color: '#555' },
   capturedPreview: { alignItems: 'center', gap: 6, padding: 16 },
   capturedIcon: { fontSize: 40 },
   capturedName: { fontSize: 12, color: '#555', fontFamily: 'monospace' },
   capturedReady: { fontSize: 13, color: '#2d6a2d', fontWeight: '600' },
-  retakeBtn: { alignSelf: 'center' },
-  retakeBtnText: { color: '#888', fontSize: 13 },
+  retakeBtn: { alignSelf: 'center', minHeight: 44, justifyContent: 'center' },
+  retakeBtnText: { color: '#555', fontSize: 13 },
   errorBanner: { backgroundColor: '#FEE2E2', padding: 12, borderRadius: 8, gap: 10 },
-  errorText: { color: '#DC2626', fontSize: 13, lineHeight: 19 },
+  errorText: { color: '#991B1B', fontSize: 13, lineHeight: 19 },
   retryUploadBtn: {
     alignSelf: 'flex-start',
     backgroundColor: '#DC2626',
     paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 7,
     borderRadius: 6,
   },
@@ -412,6 +448,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#DC2626',
     borderRadius: 8,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 11,
     alignItems: 'center',
   },
