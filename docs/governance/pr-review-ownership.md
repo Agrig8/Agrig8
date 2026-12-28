@@ -58,5 +58,6 @@ When this document and CODEOWNERS disagree, update both in the same pull request
 
 ## Related
 
+- [Maintainer onboarding and rotation runbook](maintainer-onboarding-runbook.md)
 - [Issue label policy](label-policy.md)
 - [Good-first-issue rubric](good-first-issue-rubric.md)
