@@ -4,6 +4,7 @@ This is the consumer-facing entry point for the Amana backend API. It covers
 authentication, base URLs, rate limits, and pagination conventions that apply
 across every endpoint. For endpoint-by-endpoint detail see:
 
+- [getting-started.md](./getting-started.md) - curl walkthrough against the local stack
 - [trades.md](./trades.md) - trade lifecycle endpoints
 - [stellar.md](./stellar.md) - Stellar network proxy endpoints
 - [admin.md](./admin.md) - admin-only endpoints
