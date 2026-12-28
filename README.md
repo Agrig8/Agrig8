@@ -217,6 +217,8 @@ For the protected branch (`main`), set these required status checks:
 ### Phase 4: Mainnet & Scale
 
 - [ ] Public pilot program with regional agricultural cooperatives.
+  Check this off only in a PR that attaches a completed
+  [pilot evaluation](./docs/governance/pilot-evaluation-template.md#closure-checklist).
 - [x] Implementation of a "Trust Score" reputation system.
 
 ---
@@ -244,6 +246,17 @@ Amana includes comprehensive distributed tracing with OpenTelemetry for end-to-e
 See [DISTRIBUTED_TRACING_GUIDE.md](./DISTRIBUTED_TRACING_GUIDE.md) for detailed setup and usage instructions.
 
 ---
+
+## 📚 Documentation
+
+The [documentation index](./docs/README.md) lists every document by topic. To get
+started, follow the reading path for your role:
+
+- [New backend contributor](./docs/README.md#new-backend-contributor)
+- [Frontend or mobile contributor](./docs/README.md#frontend-or-mobile-contributor)
+- [Contract contributor](./docs/README.md#contract-contributor)
+- [Admin or operator](./docs/README.md#admin-or-operator)
+- [Pilot operator](./docs/README.md#pilot-operator)
 
 ## 📐 Architecture Decision Records
 

@@ -7,6 +7,8 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import VaultPage from "@/app/vault/page";
+import VaultLoading from "@/app/vault/loading";
+import VaultManageLoading from "@/app/vault/manage/loading";
 import { useAuth } from "@/hooks/useAuth";
 import { useWallet } from "@/hooks/useWallet";
 import { api } from "@/lib/api";
@@ -133,6 +135,32 @@ describe("Vault Dashboard — loading state", () => {
     render(<VaultPage />);
 
     expect(screen.queryByTestId("vault-hero")).not.toBeInTheDocument();
+  });
+});
+
+// ── Loading route skeletons ───────────────────────────────────────────────────
+
+describe("Vault loading routes", () => {
+  it("vault loading route renders skeleton markup with aria-busy semantics", () => {
+    const { container } = render(<VaultLoading />);
+
+    const region = screen.getByLabelText("Loading vault");
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(container.querySelectorAll(".bg-skeleton-base").length).toBeGreaterThan(0);
+  });
+
+  it("vault manage loading route renders structural skeleton with aria-busy semantics", () => {
+    const { container } = render(<VaultManageLoading />);
+
+    const region = screen.getByLabelText("Loading vault management");
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(container.querySelectorAll(".bg-skeleton-base").length).toBeGreaterThan(0);
+  });
+
+  it("vault manage loading mirrors page regions", () => {
+    const { container } = render(<VaultManageLoading />);
+    // Stats row (4 cards), escrow rows (4), goal chart, right column cards.
+    expect(container.querySelectorAll(".rounded-2xl").length).toBeGreaterThanOrEqual(10);
   });
 });
 

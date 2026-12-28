@@ -1,10 +1,15 @@
 name: SLO Fault Test
 
 on:
+  schedule:
+    # Daily 06:30 UTC.
+    - cron: "30 6 * * *"
   pull_request:
     paths:
       - "infra/prometheus/slo-recording-rules.yml"
       - "infra/prometheus/slo-alerting-rules.yml"
+      - "infra/prometheus/tests/slo-burn-rate.test.yml"
+      - "scripts/check-slo-alert-drift.mjs"
       - "scripts/slo-fault-test.sh"
       - "docs/slo.md"
       - "docs/slo-review-log.md"
@@ -13,6 +18,8 @@ on:
     paths:
       - "infra/prometheus/slo-recording-rules.yml"
       - "infra/prometheus/slo-alerting-rules.yml"
+      - "infra/prometheus/tests/slo-burn-rate.test.yml"
+      - "scripts/check-slo-alert-drift.mjs"
       - "scripts/slo-fault-test.sh"
   workflow_dispatch:
 
@@ -44,7 +51,7 @@ jobs:
       - name: Lint SLO alerting rules
         run: promtool check rules infra/prometheus/slo-alerting-rules.yml
 
-      - name: Run SLO fault test (rule-only mode)
+      - name: Run SLO fault test
         run: ./scripts/slo-fault-test.sh
 
       - name: Notify on failure

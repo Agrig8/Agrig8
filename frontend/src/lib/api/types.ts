@@ -133,6 +133,16 @@ export interface AdminAuditListResponse {
   };
 }
 
+/** Cursor-paginated response shape returned by the new `?cursor=` path. */
+export interface AdminAuditCursorResponse {
+  items: AdminAuditEntry[];
+  pageInfo: {
+    nextCursor: string | null;
+    hasNextPage: boolean;
+    limit: number;
+  };
+}
+
 export type StreamStatus = "ACTIVE" | "SUSPENDED" | "TERMINATED" | "COMPLETED";
 
 /** Derived from claimed vs. totalVested — independent of the stream's lifecycle `status`. */
@@ -218,6 +228,31 @@ export interface ReputationEvent {
     | "account_created";
 }
 
+/** A point-in-time trust score used to chart reputation history over time. */
+export interface ReputationHistoryPoint {
+  score: number;
+  recordedAt: string;
+}
+
+export type ReputationScorePoint = ReputationHistoryPoint;
+
+/**
+ * Cohort comparison metadata supplied by the reputation API. The frontend
+ * derives percentile badges from this value and never guesses it locally.
+ */
+export interface ReputationCohort {
+  /** Percentile rank within the cohort (0–100, higher is better). */
+  percentile: number;
+  /** Number of traders included in the cohort calculation. */
+  cohortSize?: number;
+  /** Mean trust score across the cohort, when provided. */
+  averageScore?: number;
+}
+
+export interface ReputationHistoryResponse {
+  history: ReputationHistoryPoint[];
+}
+
 export interface ReputationResponse {
   trustScore: number;
   totalTrades: number;
@@ -225,6 +260,13 @@ export interface ReputationResponse {
   disputedTrades: number;
   successRate: number;
   history: ReputationEvent[];
+  /** API-provided score snapshots, when embedded in the profile response. */
+  scoreHistory?: ReputationHistoryPoint[];
+  /** API-provided cohort comparison metadata for percentile badges. */
+  cohort?: ReputationCohort;
+  /** Optional top-level aliases for API-provided cohort percentile data. */
+  cohortPercentile?: number;
+  cohortSize?: number;
 }
 
 // ── Trade Notes ──────────────────────────────────────────────────────────────
