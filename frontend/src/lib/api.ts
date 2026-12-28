@@ -13,6 +13,7 @@ import { walletApi } from "./api/wallet";
 export type {
   AdminAuditEntry,
   AdminAuditListResponse,
+  AdminAuditCursorResponse,
   AdminStreamSummary,
   AdminStreamListResponse,
   StreamClawbackPreviewResponse,

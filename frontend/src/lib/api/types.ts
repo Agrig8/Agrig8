@@ -133,6 +133,16 @@ export interface AdminAuditListResponse {
   };
 }
 
+/** Cursor-paginated response shape returned by the new `?cursor=` path. */
+export interface AdminAuditCursorResponse {
+  items: AdminAuditEntry[];
+  pageInfo: {
+    nextCursor: string | null;
+    hasNextPage: boolean;
+    limit: number;
+  };
+}
+
 export type StreamStatus = "ACTIVE" | "SUSPENDED" | "TERMINATED" | "COMPLETED";
 
 /** Derived from claimed vs. totalVested — independent of the stream's lifecycle `status`. */
