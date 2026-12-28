@@ -4,3 +4,8 @@
  */
 export type { TradeDetail } from '@/types/trade';
 export type { TradeListItemProps } from '@/components/trade/TradeListItem';
+export type {
+  ReputationCohort,
+  ReputationHistoryPoint,
+  ReputationResponse,
+} from '@/lib/api/types';

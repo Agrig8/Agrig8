@@ -4,13 +4,13 @@
 // Regenerate: node scripts/codegen-events.mjs
 
 /// Event schema version this module was generated from.
-pub const EVENT_SCHEMA_VERSION: u32 = 1;
+pub const EVENT_SCHEMA_VERSION: u32 = 2;
 
 /// Topic tuple for every event the contract emits, in schema order.
 ///
 /// Tests assert emitted topics against these constants, so a rename in
 /// the contract that is not reflected in the schema fails the suite.
-pub const EVENT_TOPICS: [(&str, &[&str]); 35] = [
+pub const EVENT_TOPICS: [(&str, &[&str]); 39] = [
     ("InitializedEvent", &["amana", "initialized"]),
     ("TradeCreatedEvent", &["TRDCRT"]),
     ("TradeFundedEvent", &["TRDFND"]),
@@ -46,10 +46,15 @@ pub const EVENT_TOPICS: [(&str, &[&str]); 35] = [
     ("MediatorWeightUpdatedEvent", &["MEDWGT"]),
     ("DeadlineExtensionBudgetEvent", &["DEDBGT"]),
     ("ExtensionPolicyUpdatedEvent", &["EXTPOL"]),
+    // Issue #277 — complete clawback lifecycle telemetry
+    ("ClawbackEnabledChangedEvent", &["CLWCHG"]),
+    ("ClawbackQueuedEvent", &["CLWQUE"]),
+    ("ClawbackCancelledEvent", &["CLWCAN"]),
+    ("AdminClawbackExecutedEvent", &["ADMEXE"]),
 ];
 
 /// Field names of every event, in declaration order.
-pub const EVENT_FIELDS: [(&str, &[&str]); 35] = [
+pub const EVENT_FIELDS: [(&str, &[&str]); 39] = [
     ("InitializedEvent", &["admin", "fee_bps", "timestamp"]),
     ("TradeCreatedEvent", &["trade_id", "buyer", "seller", "amount"]),
     ("TradeFundedEvent", &["trade_id", "amount"]),
@@ -85,4 +90,9 @@ pub const EVENT_FIELDS: [(&str, &[&str]); 35] = [
     ("MediatorWeightUpdatedEvent", &["mediator", "weight", "schema_version"]),
     ("DeadlineExtensionBudgetEvent", &["trade_id", "extensions_used", "extensions_remaining", "original_deadline", "extended_by_secs", "extension_secs_remaining", "schema_version"]),
     ("ExtensionPolicyUpdatedEvent", &["max_extensions", "max_total_extension_secs", "schema_version"]),
+    // Issue #277 — complete clawback lifecycle telemetry
+    ("ClawbackEnabledChangedEvent", &["enabled", "admin", "timestamp", "schema_version"]),
+    ("ClawbackQueuedEvent", &["operation_id", "trade_id", "clawback_amount", "destination", "queued_at", "execute_after", "admin", "schema_version"]),
+    ("ClawbackCancelledEvent", &["operation_id", "trade_id", "cancelled_at", "admin", "schema_version"]),
+    ("AdminClawbackExecutedEvent", &["trade_id", "clawback_amount", "remaining_amount", "destination", "admin", "partial", "schema_version"]),
 ];
