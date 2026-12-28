@@ -5,6 +5,98 @@ This crate contains the Soroban escrow contract used by Amana.
 ## Documentation
 
 - [Admin Governance Flow](docs/admin-governance.md): Comprehensive documentation on admin clawback operations, compliance requirements, and governance workflows
+- [Test Determinism & Snapshot Hygiene](docs/test-determinism.md)
+- [Trade State Machine Recovery](../../backend/docs/trade-state-machine-recovery.md)
+- [Trade Archive Retention Policy](../../backend/docs/trade-archive-retention-policy.md)
+
+## Public API reference
+
+Every public entrypoint of `src/lib.rs` is listed below with its signature,
+authorization requirement, emitted events, error codes and storage touched.
+`tests/readme_doc_sync.rs` fails the build if a public function is missing here.
+
+### Governance
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `initialize(env, admin, cngn_contract, treasury, fee_bps, source_token)` | none (single-use) | — | `AlreadyInitialized`, `InvalidFeeBps` | `DataKey::Initialized`, `Admin`, `UsdcContract`, `Treasury`, `FeeBps`, `SourceToken` |
+| `set_mediator(env, mediator)` | admin | `MediatorSet` | `NotAdmin` | `DataKey::Mediator`, `MediatorRegistry` |
+| `add_mediator(env, mediator_address)` | admin | `MediatorAdded` | `NotAdmin` | `DataKey::MediatorRegistry`, `MediatorList` |
+| `remove_mediator(env, mediator_address)` | admin | `MediatorRemoved` | `NotAdmin` | `DataKey::MediatorRegistry`, `MediatorList` |
+| `is_mediator(env, address)` | none (read) | — | — | `DataKey::MediatorRegistry` |
+| `add_guardian(env, guardian)` | admin | — | `NotAdmin` | `DataKey::GuardianRegistry` |
+| `remove_guardian(env, guardian)` | admin | — | `NotAdmin` | `DataKey::GuardianRegistry` |
+| `pause(env, guardian)` | guardian | `Paused` | `NotGuardian` | `DataKey::Paused`, `PauseRecord` |
+| `unpause(env, guardian)` | guardian | `Unpaused` | `NotGuardian` | `DataKey::Paused` |
+| `is_paused(env)` | none (read) | — | — | `DataKey::Paused` |
+| `pause_asset(env, guardian, asset)` | guardian | — | `NotGuardian` | `DataKey::AssetPaused(asset)` |
+| `unpause_asset(env, guardian, asset)` | guardian | — | `NotGuardian` | `DataKey::AssetPaused(asset)` |
+| `is_asset_paused(env, asset)` | none (read) | — | — | `DataKey::AssetPaused(asset)` |
+
+### Trade lifecycle
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `create_trade(env, seller, buyer, amount, token, ...)` | seller | `TradeCreated` | `ContractPaused`, `AssetPaused`, `InvalidAmount` | `DataKey::Trade(id)`, `NextTradeId` |
+| `fund_trade(env, trade_id, buyer)` | buyer | `TradeFunded` | `TradeNotFound`, `InvalidState` | `DataKey::Trade(id)` |
+| `mark_shipped(env, trade_id, seller)` | seller | `TradeShipped` | `TradeNotFound`, `InvalidState` | `DataKey::Trade(id)` |
+| `confirm_receipt(env, trade_id, buyer)` | buyer | `TradeCompleted` | `TradeNotFound`, `InvalidState` | `DataKey::Trade(id)` |
+| `cancel_trade(env, trade_id, caller)` | buyer or seller | `TradeCancelled` | `TradeNotFound`, `InvalidState` | `DataKey::Trade(id)` |
+| `get_trade(env, trade_id)` | none (read) | — | `TradeNotFound` | `DataKey::Trade(id)` |
+
+### Staged release
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `create_milestone(env, trade_id, seller, amount)` | seller | `MilestoneCreated` | `TradeNotFound`, `InvalidAmount` | `DataKey::Milestone(id)` |
+| `release_milestone(env, trade_id, milestone_id, buyer)` | buyer | `MilestoneReleased` | `MilestoneNotFound`, `InvalidState` | `DataKey::Milestone(id)`, `Trade(id)` |
+| `get_milestone(env, milestone_id)` | none (read) | — | `MilestoneNotFound` | `DataKey::Milestone(id)` |
+
+### Disputes
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `raise_dispute(env, trade_id, caller, reason)` | buyer or seller | `DisputeRaised` | `TradeNotFound`, `InvalidState` | `DataKey::DisputeData(id)` |
+| `submit_evidence(env, trade_id, submitter, cid)` | trade party | `EvidenceSubmitted` | `DisputeNotFound`, `InvalidCid` | `DataKey::EvidenceList(id)` |
+| `resolve_dispute(env, trade_id, mediator, buyer_bps)` | mediator | `DisputeResolved` | `NotMediator`, `InvalidBps` | `DataKey::DisputeData(id)`, `Trade(id)` |
+| `get_dispute(env, trade_id)` | none (read) | — | `DisputeNotFound` | `DataKey::DisputeData(id)` |
+
+### Clawback
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `admin_clawback(env, trade_id, amount, destination)` | admin | `ClawbackExecuted` | `NotAdmin`, `CLAWBACK_INVALID_AMOUNT`, `ClawbackExceedsEscrow` | `DataKey::Trade(id)` |
+| `queue_clawback(env, trade_id, amount, destination)` | admin | `ClawbackQueued` | `NotAdmin`, `CLAWBACK_INVALID_AMOUNT` | `DataKey::ClawbackQueue(id)` |
+| `execute_queued_clawback(env, trade_id)` | admin | `ClawbackExecuted` | `NotAdmin`, `ClawbackNotFound` | `DataKey::ClawbackQueue(id)`, `Trade(id)` |
+
+### Upgrades
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `upgrade(env, new_wasm_hash)` | admin | `Upgraded` | `NotAdmin` | `DataKey::Admin` (instance) |
+| `version(env)` | none (read) | — | — | instance |
+
+### Reads
+
+| Function | Auth | Events | Errors | Storage |
+|----------|------|--------|--------|---------|
+| `get_config(env)` | none (read) | — | — | `Admin`, `UsdcContract`, `Treasury`, `FeeBps` |
+| `get_mediator_weight(env, mediator)` | none (read) | — | — | `DataKey::MediatorRegistry` |
+| `list_mediators(env)` | none (read) | — | — | `DataKey::MediatorList` |
+| `get_pause_record(env)` | none (read) | — | — | `DataKey::PauseRecord` |
+
+## Building and testing
+
+```bash
+# From contracts/amana_escrow
+cargo build --locked
+cargo test --locked
+cargo build --locked --features wasm --target wasm32-unknown-unknown
+```
+
+The doc-sync test (`tests/readme_doc_sync.rs`) asserts that every `pub fn` in
+`src/lib.rs` appears in the tables above; add the row in the same PR as the
+entrypoint.
 
 ## Clawback amount bounds
 

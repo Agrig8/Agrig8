@@ -58,11 +58,12 @@ tracking issue per entry.
 
 ## Automated updates
 
-`.github/dependabot.yml` opens grouped update PRs weekly:
+Renovate (`renovate.json`) opens one PR per stack each Monday: frontend, backend, mobile,
+contracts, root tooling and infra images. Major updates get a separate PR per stack. Security
+updates are not grouped and arrive as soon as they are found.
 
-- `npm` for `/backend`, `/frontend`, and repo root; `cargo` for `/contracts`; `github-actions` for `/`.
-- Minor/patch version updates are grouped per ecosystem; security updates are grouped separately so
-  they can be fast-tracked; major bumps come as individual PRs for isolated review.
+Dependabot (`.github/dependabot.yml`) covers GitHub Actions only. See
+[ADR-008](./adr/ADR-008-renovate-dependency-updates.md).
 
 ## Container image scanning
 

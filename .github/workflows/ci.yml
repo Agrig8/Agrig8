@@ -45,6 +45,7 @@ jobs:
       mobile: ${{ steps.filter.outputs.mobile }}
       contracts: ${{ steps.filter.outputs.contracts }}
       events: ${{ steps.filter.outputs.events }}
+      analytics-events: ${{ steps.filter.outputs.analytics-events }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -73,6 +74,13 @@ jobs:
               - 'contracts/amana_escrow/src/lib.rs'
               - 'contracts/amana_escrow/src/generated/**'
               - 'backend/src/types/generated/**'
+            analytics-events:
+              - 'docs/event-schema.md'
+              - 'frontend/src/lib/analytics.ts'
+              - 'frontend/src/lib/analytics-events.ts'
+              - 'frontend/src/components/AnalyticsProvider.tsx'
+              - 'frontend/scripts/event-schema-drift.mjs'
+              - '.github/workflows/ci.yml'
 
   validate-quarantine:
     name: Validate flaky-tests quarantine registry
@@ -193,6 +201,21 @@ jobs:
               process.exit(1);
             }
           "
+
+      - name: Enforce bundle size budgets (blocking)
+        if: needs.changes.outputs.frontend == 'true'
+        run: node scripts/bundle-size-report.mjs --budget-check .next
+
+      - name: Lighthouse CI audit (blocking)
+        if: needs.changes.outputs.frontend == 'true'
+        run: |
+          pnpm dlx @lhci/cli@0.14.x autorun --config=lighthouserc.json
+        env:
+          LHCI_BUILD_CONTEXT__CURRENT_HASH: ${{ github.sha }}
+          LHCI_BUILD_CONTEXT__COMMIT_TIME: ${{ github.event.head_commit.timestamp }}
+          LHCI_BUILD_CONTEXT__CURRENT_BRANCH: ${{ github.ref_name }}
+          LHCI_BUILD_CONTEXT__GITHUB_REPO_SLUG: ${{ github.repository }}
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:4000
 
       - name: A11y axe audit (blocking)
         if: needs.changes.outputs.frontend == 'true'
@@ -338,6 +361,29 @@ jobs:
             git diff -- contracts/amana_escrow/src/generated backend/src/types/generated
             exit 1
           fi
+
+  # The canonical analytics event contract lives in docs/event-schema.md. The
+  # frontend catalog in frontend/src/lib/analytics-events.ts must mirror it, or
+  # malformed events silently reach the backend and drop out of validation.
+  frontend-event-schema-drift:
+    name: Frontend Event Schema Drift Check
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.analytics-events == 'true' || needs.changes.outputs.frontend == 'true'
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Check frontend analytics catalog against docs/event-schema.md
+        run: node frontend/scripts/event-schema-drift.mjs
 
   visual-regression:
     name: Visual Regression (Playwright)
@@ -683,7 +729,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78  # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           distribution: temurin
           java-version: 17
