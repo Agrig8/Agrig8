@@ -55,6 +55,22 @@ documentation or tests in that area before changing contract logic.
    [pull request template](./.github/pull_request_template.md).
 5. Link the issue with `Closes #<issue-number>` in the description.
 
+## Dependency Updates
+
+Renovate opens one pull request per stack every Monday: frontend, backend, mobile,
+contracts, root tooling and infra images. Major updates come separately. Dependabot
+handles GitHub Actions only. When you review one:
+
+- Check that the manifest and its lockfile changed together and every Required Gate passes.
+- Read the release notes for anything used at runtime.
+- Never enable automerge. Updates to `contracts/`, or to Prisma in `backend/`, need a
+  reviewer who knows that area.
+- Security updates arrive one at a time, outside the Monday window. Review them first; see
+  [dependency vulnerability triage](./docs/dependency-vulnerability-triage.md).
+
+Do not bump dependencies by hand in unrelated pull requests. The reasoning is in
+[ADR-008](./docs/adr/ADR-008-renovate-dependency-updates.md).
+
 ## Review Process
 
 - A maintainer reviews within a few business days.

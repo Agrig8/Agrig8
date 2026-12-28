@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 export type EscrowStageStatus = "completed" | "current" | "pending";
 
@@ -18,34 +20,13 @@ export interface TradeStatusTimelineProps {
   className?: string;
 }
 
-const ESCROW_STAGES: Omit<EscrowStage, "status">[] = [
-  {
-    id: "pending",
-    title: "Trade Created",
-    description: "The trade has been created and is awaiting funding from both parties.",
-  },
-  {
-    id: "funded",
-    title: "Escrow Funded",
-    description: "Funds have been deposited into the escrow contract and the trade is active.",
-  },
-  {
-    id: "in_transit",
-    title: "In Transit",
-    description: "Goods are being transported. The buyer will confirm delivery.",
-  },
-  {
-    id: "settled",
-    title: "Settled",
-    description: "Delivery confirmed and funds have been released to the seller.",
-  },
-];
+type TradeStatusKey = "PENDING" | "IN TRANSIT" | "SETTLED" | "DISPUTED" | "DRAFT";
 
 /** Returns the standard escrow stages with status derived from the given trade status. */
 export function deriveStagesFromTradeStatus(
-  tradeStatus: "PENDING" | "IN TRANSIT" | "SETTLED" | "DISPUTED" | "DRAFT",
+  tradeStatus: TradeStatusKey,
 ): EscrowStage[] {
-  const statusOrder: Record<typeof tradeStatus, number> = {
+  const statusOrder: Record<TradeStatusKey, number> = {
     DRAFT: -1,
     PENDING: 0,
     "IN TRANSIT": 1,
@@ -54,8 +35,33 @@ export function deriveStagesFromTradeStatus(
   };
   const currentIndex = statusOrder[tradeStatus] ?? 0;
 
-  return ESCROW_STAGES.map((stage, i) => ({
-    ...stage,
+  const stageDefinitions = [
+    {
+      id: "pending",
+      titleKey: "trade.timeline.stage.tradeCreatedTitle" as const,
+      descKey: "trade.timeline.stage.tradeCreatedDesc" as const,
+    },
+    {
+      id: "funded",
+      titleKey: "trade.timeline.stage.escrowFundedTitle" as const,
+      descKey: "trade.timeline.stage.escrowFundedDesc" as const,
+    },
+    {
+      id: "in_transit",
+      titleKey: "trade.timeline.stage.inTransitTitle" as const,
+      descKey: "trade.timeline.stage.inTransitDesc" as const,
+    },
+    {
+      id: "settled",
+      titleKey: "trade.timeline.stage.settledTitle" as const,
+      descKey: "trade.timeline.stage.settledDesc" as const,
+    },
+  ];
+
+  return stageDefinitions.map((stage, i) => ({
+    id: stage.id,
+    title: t(stage.titleKey),
+    description: t(stage.descKey),
     status:
       i < currentIndex
         ? "completed"
@@ -88,22 +94,10 @@ function StageIcon({ status }: { status: EscrowStageStatus }) {
   return <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: "currentColor", opacity: 0.3, display: "block" }} />;
 }
 
-const nodeStyle: Record<EscrowStageStatus, React.CSSProperties> = {
-  completed: {},
-  current: {},
-  pending: {},
-};
-
 const NODE_CLASS: Record<EscrowStageStatus, string> = {
   completed: "bg-emerald text-text-inverse border-emerald",
   current: "bg-status-warning text-text-inverse border-status-warning ring-4 ring-status-warning/20",
   pending: "bg-elevated text-text-muted border-border-default",
-};
-
-const STATUS_LABEL: Record<EscrowStageStatus, string> = {
-  completed: "Completed",
-  current: "Current stage",
-  pending: "Upcoming",
 };
 
 /**
@@ -115,11 +109,20 @@ const STATUS_LABEL: Record<EscrowStageStatus, string> = {
  */
 export function TradeStatusTimeline({
   stages,
-  label = "Trade status timeline",
+  label,
   className = "",
 }: TradeStatusTimelineProps) {
+  const { locale } = useLocale();
+  const ariaLabel = label ?? t("trade.timeline.timelineLabel", { locale });
+
+  const statusLabels: Record<EscrowStageStatus, string> = {
+    completed: t("trade.timeline.stageStatus.completed", { locale }),
+    current: t("trade.timeline.stageStatus.current", { locale }),
+    pending: t("trade.timeline.stageStatus.pending", { locale }),
+  };
+
   return (
-    <nav aria-label={label} className={className}>
+    <nav aria-label={ariaLabel} className={className}>
       <ol role="list" className="flex flex-col gap-0">
         {stages.map((stage, index) => {
           const isLast = index === stages.length - 1;
@@ -143,7 +146,6 @@ export function TradeStatusTimeline({
               {/* Stage node */}
               <div
                 className={`relative z-10 w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 border transition-all duration-200 ${NODE_CLASS[stage.status]}`}
-                style={nodeStyle[stage.status]}
                 aria-hidden="true"
               >
                 <StageIcon status={stage.status} />
@@ -159,14 +161,14 @@ export function TradeStatusTimeline({
                   >
                     {stage.title}
                     {/* Visually hidden status so colour is not the only cue */}
-                    <span className="sr-only"> — {STATUS_LABEL[stage.status]}</span>
+                    <span className="sr-only"> — {statusLabels[stage.status]}</span>
                   </p>
                   {isCurrent && (
                     <span
                       aria-hidden="true"
                       className="text-[10px] px-1.5 py-0.5 rounded bg-status-warning/10 text-status-warning border border-status-warning/20 font-semibold tracking-wide uppercase flex-shrink-0"
                     >
-                      Active
+                      {t("trade.timeline.stageActiveLabel", { locale })}
                     </span>
                   )}
                 </div>
