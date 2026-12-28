@@ -307,3 +307,98 @@ npm run codegen:events:check  # verify without writing (what CI runs)
 | Extension policy caps and ceilings | `docs/deadline-extension-caps.md` |
 | Guardian pause/unpause flow | `contracts/amana_escrow/src/lib.rs` lines ~1058–1125 |
 | `TimelockOpPayload` enum | `contracts/amana_escrow/src/lib.rs` lines ~878–893 |
+
+---
+
+## Roadmap file format and batch issue creation
+
+### Per-issue format
+
+Each `ISSUES*.md` file at the repository root is a roadmap file.  An issue
+starts with a level-3 Markdown heading (`###`) and ends where the next `###`
+heading (or end of file) begins.
+
+```markdown
+### Issue title goes here
+
+**Labels:** label-one, label-two
+
+Body text — prose, code blocks, tables, anything.  The entire block between
+the ### heading and the next one becomes the GitHub issue body verbatim.
+```
+
+The `**Labels:**` line is optional.  When present it must follow the exact
+pattern `**Labels:** value1, value2` (case-insensitive; leading and trailing
+whitespace around each label name is stripped).  Labels that do not yet exist
+in the repository are created automatically with a neutral grey colour before
+the first issue that references them.
+
+### `scripts/create-github-issues.sh`
+
+Parses roadmap files and creates GitHub issues.
+
+**Usage**
+
+```
+./scripts/create-github-issues.sh [OPTIONS] [FILE ...]
+```
+
+| Argument / option | Description |
+|---|---|
+| `FILE ...` | One or more roadmap files to process.  When omitted the script globs all `ISSUES*.md` files in the repository root. |
+| `--dry-run` | Print title, labels, and body length for every parsed issue.  No GitHub API calls are made. |
+| `--help` | Show inline usage. |
+
+**Environment variables**
+
+| Variable | Description |
+|---|---|
+| `GITHUB_REPO` | Target repository in `owner/name` format.  Defaults to the `origin` remote of the current checkout. |
+
+**Prerequisites**
+
+- `gh` (GitHub CLI) authenticated via `gh auth login`.
+- `jq` for JSON processing.
+- Both tools are only required for live runs; `--dry-run` needs neither.
+
+**Idempotency**
+
+Before creating each issue the script searches existing issues (open and
+closed) for an exact title match.  Matching issues are skipped.  A per-file
+`created=N skipped=M` summary is printed at the end of each file, and a grand
+total is printed when more than one file is processed.
+
+**Exit codes**
+
+| Code | Meaning |
+|---|---|
+| `0` | At least one issue was processed (created or skipped) across all files. |
+| `1` | A required tool is missing, no issues were found in a given file, or the repository cannot be determined. |
+
+**Examples**
+
+```bash
+# Dry-run over all roadmap files — no network calls
+./scripts/create-github-issues.sh --dry-run
+
+# Process two specific files
+./scripts/create-github-issues.sh ISSUES_112-115.md ISSUES_116-119.md
+
+# Target a fork
+GITHUB_REPO=myorg/myrepo ./scripts/create-github-issues.sh ISSUES_233-252_DOCS_PRODUCT.md
+```
+
+### Tests
+
+Bash-level tests live in `scripts/__tests__/create-github-issues.test.sh` and
+use a self-contained TAP harness (no external test runner needed).  Run them
+with:
+
+```bash
+bash scripts/__tests__/create-github-issues.test.sh
+# or
+npm run test:create-issues
+```
+
+Fixture Markdown files used by the tests are in
+`scripts/__tests__/fixtures/`.

@@ -39,6 +39,89 @@ export interface ReportRow {
   } | null;
 }
 
+// ─── CSV export ───────────────────────────────────────────────────────────
+
+export type ReportKind = "trades" | "disputes" | "payouts";
+
+export interface CsvColumnDef {
+  key: string;
+  header: string;
+  /** PII columns require an elevated admin scope. */
+  pii?: boolean;
+  value: (row: ReportRow) => string | number | null | undefined;
+}
+
+const iso = (d: Date | null | undefined): string => (d ? d.toISOString() : "");
+
+export const REPORT_CSV_COLUMNS: Record<ReportKind, CsvColumnDef[]> = {
+  trades: [
+    { key: "tradeId", header: "trade_id", value: (r) => r.tradeId },
+    { key: "tradeStatus", header: "trade_status", value: (r) => r.tradeStatus },
+    { key: "tradeCreatedAt", header: "trade_created_at", value: (r) => iso(r.tradeCreatedAt) },
+    { key: "amountUsdc", header: "amount_usdc", value: (r) => r.amountUsdc },
+    { key: "buyerAddress", header: "buyer_address", pii: true, value: (r) => r.buyerAddress },
+    { key: "sellerAddress", header: "seller_address", pii: true, value: (r) => r.sellerAddress },
+    { key: "disputeId", header: "dispute_id", value: (r) => r.dispute?.id ?? "" },
+    { key: "disputeStatus", header: "dispute_status", value: (r) => r.dispute?.status ?? "" },
+    { key: "streamId", header: "stream_id", value: (r) => r.stream?.streamId ?? "" },
+    { key: "streamStatus", header: "stream_status", value: (r) => r.stream?.status ?? "" },
+  ],
+  disputes: [
+    { key: "tradeId", header: "trade_id", value: (r) => r.tradeId },
+    { key: "disputeId", header: "dispute_id", value: (r) => r.dispute?.id ?? "" },
+    { key: "disputeStatus", header: "dispute_status", value: (r) => r.dispute?.status ?? "" },
+    { key: "disputeReason", header: "dispute_reason", value: (r) => r.dispute?.reason ?? "" },
+    { key: "disputeCreatedAt", header: "dispute_created_at", value: (r) => iso(r.dispute?.createdAt) },
+    { key: "disputeInitiator", header: "dispute_initiator", pii: true, value: (r) => r.dispute?.initiator ?? "" },
+    { key: "amountUsdc", header: "amount_usdc", value: (r) => r.amountUsdc },
+  ],
+  payouts: [
+    { key: "tradeId", header: "trade_id", value: (r) => r.tradeId },
+    { key: "tradeStatus", header: "trade_status", value: (r) => r.tradeStatus },
+    { key: "amountUsdc", header: "amount_usdc", value: (r) => r.amountUsdc },
+    { key: "tradeCreatedAt", header: "trade_created_at", value: (r) => iso(r.tradeCreatedAt) },
+    { key: "sellerAddress", header: "seller_address", pii: true, value: (r) => r.sellerAddress },
+    { key: "streamId", header: "stream_id", value: (r) => r.stream?.streamId ?? "" },
+    { key: "streamStatus", header: "stream_status", value: (r) => r.stream?.status ?? "" },
+    { key: "totalVested", header: "total_vested", value: (r) => r.stream?.totalVested ?? "" },
+  ],
+};
+
+export function resolveCsvColumns(
+  kind: ReportKind,
+  requested: string[] | undefined,
+  allowPii: boolean,
+): CsvColumnDef[] {
+  const available = REPORT_CSV_COLUMNS[kind];
+  const byKey = new Map(available.map((c) => [c.key, c]));
+  const keys = requested?.length ? requested : available.filter((c) => !c.pii).map((c) => c.key);
+
+  const columns: CsvColumnDef[] = [];
+  for (const key of keys) {
+    const col = byKey.get(key);
+    if (!col) throw new Error(`Unknown column "${key}" for ${kind} report`);
+    if (col.pii && !allowPii) throw new Error(`Column "${key}" requires elevated admin scope`);
+    columns.push(col);
+  }
+  if (columns.length === 0) throw new Error("At least one column must be selected");
+  return columns;
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  // Neutralise spreadsheet formula injection.
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+export function formatCsvRow(columns: CsvColumnDef[], row: ReportRow): string {
+  return columns.map((c) => csvCell(c.value(row))).join(",");
+}
+
+export function formatCsvHeader(columns: CsvColumnDef[]): string {
+  return columns.map((c) => csvCell(c.header)).join(",");
+}
+
 export interface SavedReportFilter {
   id: string;
   name: string;
