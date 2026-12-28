@@ -33,7 +33,7 @@
     "expo-constants": "~58.0.16",
     "expo-device": "^58.0.5",
     "expo-haptics": "~58.0.8",
-    "expo-local-authentication": "~15.0.2",
+    "expo-local-authentication": "~58.0.3",
     "expo-notifications": "^0.28.0",
     "expo-secure-store": "^13.0.2",
     "expo-sqlite": "15.0.3",
