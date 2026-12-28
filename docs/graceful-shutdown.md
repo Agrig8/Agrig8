@@ -23,16 +23,23 @@ steps in order:
 3. **Drain event listener** — `EventListenerService.drain()` stops the poll loop
    and **awaits any in-flight poll** to complete, then logs the last-processed
    ledger cursor. On restart the loop **resumes from that cursor + 1** (no gap).
-4. **Drain BullMQ workers** — the reconciliation and PII workers are closed via
-   `worker.close()`, which **pauses new job pickup** and waits for active jobs.
-   BullMQ jobs remain durable in Redis, so requeued/incomplete jobs resume after
-   restart.
-5. **Close queue producer connections** — the reconciliation/pii queues and all
-   tracked queue Redis connections (see `closeAllQueueConnections`).
+4. **Drain BullMQ workers** — `WorkerShutdownManager` (in
+   `backend/src/jobs/workerShutdown.ts`) first pauses all registered workers
+   (`worker.pause(true)`) so no new jobs are claimed, then drains active jobs in
+   parallel via `worker.close(false)` bounded by `SHUTDOWN_DRAIN_TIMEOUT_MS`. If
+   a worker exceeds the drain budget, it falls back to `worker.close(true)` so
+   shutdown still proceeds to close downstream resources cleanly. BullMQ jobs
+   remain durable in Redis, so requeued/incomplete jobs resume after restart.
+5. **Close dead-letter and producer queue connections** — closes all lazily
+   created dead-letter queues (`closeDeadLetterQueues`), all BullMQ producer
+   queues (`closeAllQueues`), and all tracked queue Redis connections
+   (`closeAllQueueConnections`).
 6. **Disconnect Redis** — the shared cache client.
 7. **Disconnect Prisma/Postgres**.
 
-Every step is bounded by `SHUTDOWN_DRAIN_TIMEOUT_MS` (default 20s). A hard
+Every step is bounded by `SHUTDOWN_DRAIN_TIMEOUT_MS` (default 20s). If an
+individual step fails or times out, the error is logged and shutdown continues
+closing remaining external resources before exiting with code `1`. A hard
 `SHUTDOWN_FORCE_EXIT_TIMEOUT_MS` (default 30s) timer guarantees the process exits
 even if a step hangs — the whole sequence is guaranteed `< 30s`.
 
