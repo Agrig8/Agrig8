@@ -22,6 +22,7 @@ export type RedisConsumer =
   | "cache"
   | "rate-limit"
   | "queue"
+  | "job-leadership"
   | "auth-challenge"
   | "feature-flags";
 
@@ -72,6 +73,12 @@ export const REDIS_CONSUMER_POLICY: Record<RedisConsumer, ConsumerPolicy> = {
     description: "BullMQ queues buffer in Redis. On disconnect, producers throw, workers pause, reconnect with exponential backoff; jobs remain durable on recovery.",
     rationale: "Queues are durable via Redis persistence + DLQ. No job loss on reconnect; startup probe blocks traffic until Redis ready.",
   },
+  "job-leadership": {
+    consumer: "job-leadership",
+    onRedisDown: "fail-closed",
+    description: "Scheduled workers acquire a Redis-backed singleton leadership lock before each tick. When Redis is unavailable, workers PAUSE (skip the tick) instead of running leaderless, and raise the job_leadership_unavailable alert.",
+    rationale: "Running without a leadership lock would allow every replica to execute the same scheduled work concurrently, double-processing events. Pausing is safe because scheduled work is idempotent and re-runs on the next tick once Redis recovers.",
+  },
   "auth-challenge": {
     consumer: "auth-challenge",
     onRedisDown: "fail-closed",
@@ -117,6 +124,15 @@ if (typeof (redis as any).on === "function") {
     redisAvailable = false;
     lastTransitionAt = Date.now();
   });
+}
+
+/**
+ * Whether a Redis-backed consumer should pause work while Redis is unavailable.
+ * Job leadership is fail-closed: workers must not run leaderless.
+ */
+export function shouldPauseOnRedisDown(consumer: RedisConsumer): boolean {
+  const policy = REDIS_CONSUMER_POLICY[consumer];
+  return policy?.onRedisDown === "fail-closed";
 }
 
 /**

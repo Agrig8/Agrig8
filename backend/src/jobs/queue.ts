@@ -1,6 +1,12 @@
-import { Queue } from 'bullmq';
+import { Queue, Worker, type Processor } from 'bullmq';
 import IORedis from 'ioredis';
 import { appLogger } from '../middleware/logger';
+import {
+  acquireLeadership,
+  releaseLeadership,
+  type JobType,
+  type LeadershipHandle,
+} from '../lib/jobLeadership';
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 
@@ -49,6 +55,7 @@ export function createQueueConnection(): IORedis {
  * Called during graceful shutdown after workers have been drained.
  */
 export async function closeAllQueueConnections(): Promise<void> {
+  await releaseAllJobLeadership();
   const results = await Promise.allSettled(
     queueConnections.map((conn) => conn.quit()),
   );
