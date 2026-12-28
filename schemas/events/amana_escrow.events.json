@@ -1,6 +1,6 @@
 {
   "$comment": "Canonical Soroban event schema - the single source of truth for both stacks. Rust topic constants and the TypeScript decoder are generated from this file by scripts/codegen-events.mjs; edit the schema, then regenerate. CI fails if the generated files drift from it or from the contract source.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "contract": "amana_escrow",
   "events": [
     {
@@ -833,6 +833,142 @@
         {
           "name": "max_total_extension_secs",
           "type": "u64"
+        },
+        {
+          "name": "schema_version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "ClawbackEnabledChanged",
+      "rustStruct": "ClawbackEnabledChangedEvent",
+      "topics": [
+        "CLWCHG"
+      ],
+      "comment": "Emitted when the admin toggles the clawback feature gate on or off via set_clawback_enabled. Issue #277.",
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "bool"
+        },
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "timestamp",
+          "type": "u64"
+        },
+        {
+          "name": "schema_version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "ClawbackQueued",
+      "rustStruct": "ClawbackQueuedEvent",
+      "topics": [
+        "CLWQUE"
+      ],
+      "comment": "Emitted when a clawback is queued via queue_clawback. Provides trade-scoped context beyond the generic TimelockOperationQueued event. Issue #277.",
+      "fields": [
+        {
+          "name": "operation_id",
+          "type": "u64"
+        },
+        {
+          "name": "trade_id",
+          "type": "u64"
+        },
+        {
+          "name": "clawback_amount",
+          "type": "i128"
+        },
+        {
+          "name": "destination",
+          "type": "Address"
+        },
+        {
+          "name": "queued_at",
+          "type": "u64"
+        },
+        {
+          "name": "execute_after",
+          "type": "u64"
+        },
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "schema_version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "ClawbackCancelled",
+      "rustStruct": "ClawbackCancelledEvent",
+      "topics": [
+        "CLWCAN"
+      ],
+      "comment": "Emitted when a queued clawback is cancelled via cancel_queued_operation. Issue #277.",
+      "fields": [
+        {
+          "name": "operation_id",
+          "type": "u64"
+        },
+        {
+          "name": "trade_id",
+          "type": "u64"
+        },
+        {
+          "name": "cancelled_at",
+          "type": "u64"
+        },
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "schema_version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "AdminClawbackExecuted",
+      "rustStruct": "AdminClawbackExecutedEvent",
+      "topics": [
+        "ADMEXE"
+      ],
+      "comment": "Emitted when admin_clawback is called (immediate non-timelocked path), with partial flag. Issue #277.",
+      "fields": [
+        {
+          "name": "trade_id",
+          "type": "u64"
+        },
+        {
+          "name": "clawback_amount",
+          "type": "i128"
+        },
+        {
+          "name": "remaining_amount",
+          "type": "i128"
+        },
+        {
+          "name": "destination",
+          "type": "Address"
+        },
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "partial",
+          "type": "bool"
         },
         {
           "name": "schema_version",

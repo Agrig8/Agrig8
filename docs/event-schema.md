@@ -69,6 +69,34 @@ policy in `contracts/amana_escrow/docs/event-schema-migration-plan.md`:
    are skipped — a deliberate no-op, not a failure.
 5. Commit the schema, both generated files, and the contract change together.
 
+## Function-to-event coverage
+
+Every public state-mutating entry point on `EscrowContract` must emit at least
+one documented event. `contracts/amana_escrow/src/event_emission_tests.rs`
+enforces this: it parses the `#[contractimpl]` block in `lib.rs`, collects every
+`pub fn` that writes storage, and asserts each one appears in the coverage list
+below and emits a topic declared in `schemas/events/amana_escrow.events.json`.
+A mutating function with no event fails the test.
+
+| Entry point | Event(s) emitted |
+| --- | --- |
+| `initialize` | `InitializedEvent` (`amana`/`initialized`) |
+| `set_mediator` | `MediatorSetEvent` |
+| `add_mediator` | `MediatorAddedEvent` |
+| `remove_mediator` | `MediatorRemovedEvent` |
+| `add_guardian` | `GuardianAddedEvent` |
+| `remove_guardian` | `GuardianRemovedEvent` |
+| `pause` | `ContractPausedEvent` |
+| `unpause` | `ContractUnpausedEvent` |
+| `upgrade` | `ContractUpgradedEvent` (`UPGRAD`) |
+| `create_trade` | `TradeCreatedEvent` (`TRDCRT`) |
+| `fund_trade` | `TradeFundedEvent` (`TRDFND`) |
+| `cancel_trade` | `TradeCancelledEvent` (`TRDCAN`) |
+| `cancel_trade_by_buyer` | `TradeCancelledByBuyerEvent` (`TCNBYR`) |
+
+> The table is the contract with the test list: adding a mutating entry point
+> means adding its event, its schema entry, and its row here in the same PR.
+
 ### Changing an existing event
 
 Same loop, but bump both version constants and add a note to

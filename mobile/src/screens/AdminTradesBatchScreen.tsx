@@ -107,6 +107,8 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
         >
           <Text style={styles.backButtonText}>Go back</Text>
         </TouchableOpacity>
@@ -119,9 +121,14 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Admin trades batch</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={styles.backButtonText}>Back</Text>
+        <Text style={styles.title} accessibilityRole="header">Admin trades batch</Text>
+        <TouchableOpacity
+          style={styles.headerBack}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Text style={styles.headerBackText}>Back</Text>
         </TouchableOpacity>
       </View>
 
@@ -141,6 +148,7 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
         <Text style={styles.label}>Trade IDs (one per line)</Text>
         <TextInput
           testID="admin-trades-batch-input"
+          accessibilityLabel="Trade IDs, one per line"
           style={styles.textArea}
           multiline
           placeholder="trade-001\ntrade-002\n..."
@@ -153,13 +161,20 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
         />
 
         <Text style={styles.label}>Target status</Text>
-        <View style={styles.statusRow}>
+        <View
+          style={styles.statusRow}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Target status"
+        >
           {TRADE_STATUSES.map((s) => (
             <TouchableOpacity
               key={s}
               testID={`admin-trades-batch-status-${s}`}
               onPress={() => setStatus(s)}
               disabled={busy}
+              accessibilityRole="radio"
+              accessibilityLabel={s}
+              accessibilityState={{ checked: s === status, disabled: busy }}
               style={[
                 styles.statusButton,
                 s === status && styles.statusButtonActive,
@@ -181,6 +196,12 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
           testID="admin-trades-batch-run"
           onPress={() => void runBatch()}
           disabled={busy || tradeIdsText.trim().length === 0}
+          accessibilityRole="button"
+          accessibilityLabel="Run batch update"
+          accessibilityState={{
+            disabled: busy || tradeIdsText.trim().length === 0,
+            busy,
+          }}
           style={[
             styles.runButton,
             (busy || tradeIdsText.trim().length === 0) &&
@@ -195,7 +216,11 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
         </TouchableOpacity>
 
         {result ? (
-          <View style={styles.result} testID="admin-trades-batch-result">
+          <View
+            style={styles.result}
+            testID="admin-trades-batch-result"
+            accessibilityLiveRegion="polite"
+          >
             <Text style={styles.resultHeader}>
               Succeeded: {result.succeeded.length} · Failed:{' '}
               {result.failed.length}
@@ -222,8 +247,11 @@ export default function AdminTradesBatchScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f4f7f4', paddingHorizontal: 16 },
   scroll: { paddingBottom: 32, gap: 12 },
+  headerBack: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  headerBackText: { color: '#2d6a2d', fontWeight: '600' },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 16,
@@ -248,6 +276,8 @@ const styles = StyleSheet.create({
   },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   statusButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
@@ -258,18 +288,22 @@ const styles = StyleSheet.create({
   statusButtonTextActive: { color: '#fff' },
   runButton: {
     backgroundColor: '#2d6a2d',
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 8,
     alignItems: 'center',
     marginTop: 8,
   },
-  runButtonDisabled: { backgroundColor: '#7e977e' },
+  runButtonDisabled: { backgroundColor: '#5a705a' },
   runButtonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   backButton: {
     marginTop: 16,
     alignSelf: 'flex-start',
     backgroundColor: '#2d6a2d',
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 8,

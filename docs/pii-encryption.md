@@ -53,13 +53,33 @@ Every decrypt of manifest PII (`ManifestService.getManifestByTradeId`) writes a 
 
 ## 6. Key Rotation Procedure & Drill
 
-1. Introduce a new `keyVersion` (e.g. `v2`) constant.
-2. Deploy `EncryptionService` accepting decrypts of both `v1` and `v2` payloads (already supported — `decrypt()` reads `keyVersion` from the payload itself, so old and new ciphertexts co-exist with no code change needed).
-3. Run a batch job calling `rotateCiphertext(ciphertext, tradeId, "v2")` over all `DeliveryManifest` rows, writing the result back.
-4. Run `verify-pii-encryption.ts` to confirm every row is re-encrypted and well-formed.
-5. Once 100% migrated, retire the old master secret.
+Rotation is driven by an authenticated admin endpoint rather than a manual script. The endpoint lives in `backend/src/routes/admin.privacy.routes.ts` and is guarded by `admin.middleware.ts`, an elevated action scope from `adminActionScope.middleware.ts`, and feature gating via `adminFeatureGate.middleware.ts`. Every call requires a `reason` (captured by `backend/src/lib/adminReason.ts`) and is recorded in `adminAudit.service.ts`.
 
-**Drill status:** TODO — schedule a staging drill rotating the manifest data key end-to-end (rotate → verify → retire) and record the outcome here with a date and owner, mirroring the format used in `docs/admin-secret-rotation.md`.
+### 6.1 Endpoint-driven rotation
+
+1. **Start a rotation** — `POST /admin/privacy/pii-keys/rotate` with `{ "newVersion": "v2", "reason": "..." }`. The service (`backend/src/services/keyRotation.service.ts`) creates the new key version in the secret store and persists a rotation job row (status `in_progress`, `fromVersion`, `toVersion`, cursor). The old version stays active for decrypts.
+2. **Re-encrypt in bounded batches** — the endpoint (or a repeated call with the same job) processes `DeliveryManifest` rows in bounded batches, calling `rotateCiphertext(ciphertext, tradeId, "v2")` and writing the result back. Per-record progress is tracked on the job (`lastProcessedId`, `processedCount`, `totalCount`) so the pass is resumable.
+3. **Resume after interruption** — if the process crashes or the request is aborted, calling the rotate endpoint again resumes from `lastProcessedId`. No record is skipped or double-counted; rows already on `v2` are idempotently skipped.
+4. **Verify** — run `npx ts-node backend/scripts/verify-pii-encryption.ts` to confirm every row is well-formed and no ciphertext references the old version.
+5. **Retire the old version** — `POST /admin/privacy/pii-keys/retire` with `{ "version": "v1", "reason": "..." }`. Retirement is **refused** (HTTP 409) while any ciphertext still references the old version; the service re-counts references before marking the version retired.
+
+### 6.2 Rollback for an interrupted rotation
+
+- **Mid-rotation (some rows on `v1`, some on `v2`):** do nothing destructive. `decrypt()` reads `keyVersion` from the payload, so both versions remain readable. Either resume the rotation (re-call the rotate endpoint) or, to abandon it, re-run the rotate endpoint targeting the original version (`newVersion: "v1"`) — this re-encrypts the already-migrated rows back and leaves the store consistent on `v1`.
+- **Never** delete or retire a key version while `verify-pii-encryption.ts` reports any ciphertext under it, and never bulk-decrypt via raw SQL `UPDATE` (see §4).
+- **After retirement:** retirement is only permitted once zero references remain, so there is no mixed state to roll back; if a retired version must be restored, re-introduce it in the secret store before any decrypt is attempted.
+
+### 6.3 Observability
+
+- **Decrypt-access logging:** every decrypt performed during and after rotation (including each re-encryption read) emits a `piiAudit` record via `logPiiAccess()` containing `actor` (the admin/service identity driving the rotation), `recordId` (trade ID), `fields`, and `action`. Alert on decrypt volume spikes or unexpected `actor` values outside the rotation window.
+- **Admin audit:** rotation start, each batch checkpoint, resume, completion, and retirement are recorded in `adminAudit.service.ts` with the operator identity and the `reason` string.
+- **Job metrics:** track `processedCount / totalCount`, batch duration, and any rows that fail re-encryption (surfaced as job errors, never silently skipped).
+
+### 6.4 Cadence alignment
+
+The rotation cadence follows `.github/workflows/secrets-rotation-reminder.yml`. When that reminder fires, run the endpoint-driven procedure above (rotate → verify → retire) and record the outcome here with a date and owner, mirroring the format used in `docs/admin-secret-rotation.md`.
+
+**Drill status:** TODO — schedule a staging drill rotating the manifest data key end-to-end via the admin endpoint (rotate → verify → retire) and record the outcome here with a date and owner, mirroring the format used in `docs/admin-secret-rotation.md`.
 
 ## 7. Performance Impact
 
