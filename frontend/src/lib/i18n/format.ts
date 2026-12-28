@@ -9,7 +9,11 @@ import {
   resolveLocale,
   type Locale,
 } from "./config";
-import { getCurrencyConfig, type CurrencyCode } from "../currencies";
+import {
+  formatCurrencyAmount,
+  getCurrencyConfig,
+  type CurrencyCode,
+} from "../currencies";
 
 type Numeric = number | string | bigint;
 
@@ -106,10 +110,9 @@ export function formatCngnAmount(
   amount: Numeric,
   options: { locale?: Locale } = {},
 ): string {
-  return formatNumber(amount, {
-    ...options,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+  const { locale = resolveLocale() } = options;
+  return formatCurrencyAmount(amount, "cNGN", {
+    locale: intlLocale(locale),
   });
 }
 
