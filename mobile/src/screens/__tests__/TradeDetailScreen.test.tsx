@@ -4,13 +4,22 @@
  * not-found / forbidden states.
  */
 
+import { StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { useNetInfo } from '@react-native-community/netinfo';
 import TradeDetailScreen from '../TradeDetailScreen';
 import { useTradeStore } from '../../stores/tradeStore';
 import { useAuthStore } from '../../stores/authStore';
 import { tradeApi } from '../../api/trade';
 import type { Trade } from '../../types/trade';
 import { createTestNavigation, createTestRoute } from '../../test-utils/navigation';
+
+const mockFontScale = { value: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 390, height: 844, scale: 2, fontScale: mockFontScale.value }),
+}));
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -342,3 +351,93 @@ describe('Notes', () => {
     });
   });
 });
+
+describe('Accessibility (issue #345)', () => {
+  const online = { isConnected: true, isInternetReachable: true };
+  const offline = { isConnected: false, isInternetReachable: false };
+  const mockNetInfo = useNetInfo as jest.Mock;
+
+  beforeEach(() => {
+    mockFontScale.value = 1;
+    mockNetInfo.mockReturnValue(online);
+  });
+
+  afterAll(() => mockNetInfo.mockReturnValue(online));
+
+  async function renderStatus(status: Trade['status']) {
+    setupStore(makeTrade({ status }));
+    const screen = render(
+      <TradeDetailScreen navigation={mockNavigation} route={makeRoute('trade-abc-001')} />,
+    );
+    await waitFor(() => expect(screen.getByText('No notes yet.')).toBeTruthy());
+    return screen;
+  }
+
+  it.each(['PENDING', 'FUNDED', 'IN_TRANSIT', 'DELIVERED', 'DISPUTED', 'COMPLETED'] as const)(
+    'labels every button and field when %s',
+    async (status) => {
+      const screen = await renderStatus(status);
+      const controls = [
+        ...screen.UNSAFE_getAllByType(TouchableOpacity),
+        ...screen.UNSAFE_getAllByType(TextInput),
+      ];
+      for (const control of controls) {
+        expect(control.props.accessibilityLabel?.trim()).toBeTruthy();
+      }
+    },
+  );
+
+  it('labels the dispute form', async () => {
+    const screen = await renderStatus('DELIVERED');
+    fireEvent.press(screen.getByLabelText('Initiate dispute'));
+    for (const label of ['Dispute reason', 'Cancel dispute', 'Submit dispute']) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
+  });
+
+  it('puts the action buttons in the order they are read', async () => {
+    const screen = await renderStatus('DELIVERED');
+    const labels = screen
+      .UNSAFE_getAllByType(TouchableOpacity)
+      .map((control) => control.props.accessibilityLabel);
+    expect(labels).toEqual([
+      'Go back',
+      'Share trade',
+      'Save note',
+      'Release funds',
+      'Initiate dispute',
+    ]);
+  });
+
+  it('marks Release Funds as disabled while offline', async () => {
+    mockNetInfo.mockReturnValue(offline);
+    const screen = await renderStatus('DELIVERED');
+    expect(
+      screen.getByTestId('release-funds-btn').props.accessibilityState.disabled,
+    ).toBe(true);
+    expect(screen.getByText(/You're offline/)).toBeTruthy();
+  });
+
+  it('enables Release Funds while online', async () => {
+    const screen = await renderStatus('DELIVERED');
+    expect(
+      screen.getByTestId('release-funds-btn').props.accessibilityState.disabled,
+    ).toBe(false);
+  });
+
+  it('gives action buttons room to grow at the largest text size', async () => {
+    mockFontScale.value = 3.1;
+    const screen = await renderStatus('DELIVERED');
+    for (const id of ['release-funds-btn', 'initiate-dispute-btn', 'back-btn', 'share-btn']) {
+      expectRoomToGrow(screen.getByTestId(id).props.style);
+    }
+  });
+});
+
+/** Styles that would cut text off when the OS text size is large. */
+function expectRoomToGrow(style: StyleProp<ViewStyle>) {
+  const flat = StyleSheet.flatten(style) ?? {};
+  expect(flat.height).toBeUndefined();
+  expect(flat.maxHeight).toBeUndefined();
+  expect(Number(flat.minHeight)).toBeGreaterThanOrEqual(44);
+}

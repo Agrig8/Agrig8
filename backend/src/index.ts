@@ -17,7 +17,9 @@ import { createTreasuryReconciliationWorker } from "./jobs/workers/treasuryRecon
 import { createWebhookSecretPurgeWorker } from "./jobs/workers/webhookSecretPurge.worker";
 import { createPiiLogScannerWorker } from "./jobs/workers/piiLogScanner.worker";
 import { createPilotFeedbackSLAWorker } from "./jobs/workers/pilotFeedbackSla.worker";
-import { reconciliationQueue, piiScanQueue, webhookSecretPurgeQueue, treasuryReconciliationQueue, pilotFeedbackSlaCheckQueue, closeAllQueueConnections } from "./jobs/queue";
+import { reconciliationQueue, piiScanQueue, webhookSecretPurgeQueue, treasuryReconciliationQueue, pilotFeedbackSlaCheckQueue, closeAllQueues } from "./jobs/queue";
+import { closeDeadLetterQueues } from "./jobs/deadLetter";
+import { WorkerShutdownManager, wrapBullWorker } from "./jobs/workerShutdown";
 import { redis } from "./lib/redis";
 import { ShutdownOrchestrator, Shutdownable } from "./lib/shutdown";
 import { formatConfigFingerprint } from "./config/env";
@@ -27,9 +29,13 @@ void env;
 // Initialize distributed tracing before any other imports
 initializeTracing();
 
+const drainTimeoutMs = Number(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS ?? 20_000);
 const shutDownOrchestrator = new ShutdownOrchestrator({
-  drainTimeoutMs: Number(process.env.SHUTDOWN_DRAIN_TIMEOUT_MS ?? 20_000),
+  drainTimeoutMs,
   forceExitTimeoutMs: Number(process.env.SHUTDOWN_FORCE_EXIT_TIMEOUT_MS ?? 30_000),
+});
+const workerShutdownManager = new WorkerShutdownManager({
+  workerDrainTimeoutMs: drainTimeoutMs,
 });
 
 const app = createApp(() => shutDownOrchestrator.isShuttingDown());
@@ -105,6 +111,9 @@ async function startReconciliationCron() {
 
   try {
     reconciliationWorker = createReconciliationWorker();
+    workerShutdownManager.registerWorker(
+      wrapBullWorker("reconciliation-worker", reconciliationWorker),
+    );
     appLogger.info("Reconciliation worker started");
 
     // Schedule daily sweep at 02:00 UTC
@@ -126,6 +135,9 @@ async function startReconciliationCron() {
 async function startTreasuryReconciliationCron() {
   try {
     treasuryReconciliationWorker = createTreasuryReconciliationWorker();
+    workerShutdownManager.registerWorker(
+      wrapBullWorker("treasury-reconciliation-worker", treasuryReconciliationWorker),
+    );
     appLogger.info("Treasury reconciliation worker started");
 
     // Schedule nightly at 03:00 UTC — offset from the account reconciliation sweep.
@@ -143,6 +155,9 @@ async function startTreasuryReconciliationCron() {
 async function startWebhookSecretPurge() {
   try {
     webhookSecretPurgeWorker = createWebhookSecretPurgeWorker();
+    workerShutdownManager.registerWorker(
+      wrapBullWorker("webhook-secret-purge-worker", webhookSecretPurgeWorker),
+    );
     await webhookSecretPurgeQueue.add("purge", {}, { repeat: { pattern: "*/15 * * * *" } });
     appLogger.info("Webhook secret purge scheduled (every 15 minutes)");
   } catch (error) {
@@ -158,6 +173,9 @@ async function startPiiScanCron() {
 
   try {
     piiLogScannerWorker = createPiiLogScannerWorker();
+    workerShutdownManager.registerWorker(
+      wrapBullWorker("pii-worker", piiLogScannerWorker),
+    );
     appLogger.info("PII log scanner worker started");
 
     // Weekly sweep, Sunday 03:00 UTC — offset from the reconciliation sweep
@@ -180,6 +198,9 @@ async function startPiiScanCron() {
 async function startPilotFeedbackSLACron() {
   try {
     pilotFeedbackSLAWorker = createPilotFeedbackSLAWorker();
+    workerShutdownManager.registerWorker(
+      wrapBullWorker("pilot-feedback-sla-worker", pilotFeedbackSLAWorker),
+    );
     appLogger.info("Pilot feedback SLA worker started");
 
     // Run twice daily at 06:00 and 18:00 UTC to check for SLA violations
@@ -269,48 +290,27 @@ async function bootstrap() {
         },
       },
       {
-        name: "reconciliation-worker",
+        name: "bullmq-workers",
         stop: async () => {
-          if (reconciliationWorker) await reconciliationWorker.close();
-          else appLogger.info("Reconciliation worker not running — skipping");
+          const results = await workerShutdownManager.drainWorkers();
+          const failed = results.filter((r) => r.status !== "drained");
+          if (failed.length > 0) {
+            throw new Error(
+              `Workers did not drain cleanly: ${failed.map((f) => `${f.name} (${f.status})`).join(", ")}`,
+            );
+          }
         },
       },
       {
-        name: "treasury-reconciliation-worker",
+        name: "dead-letter-queues",
         stop: async () => {
-          if (treasuryReconciliationWorker) await treasuryReconciliationWorker.close();
-          else appLogger.info("Treasury reconciliation worker not running — skipping");
-        },
-      },
-      {
-        name: "webhook-secret-purge-worker",
-        stop: async () => {
-          if (webhookSecretPurgeWorker) await webhookSecretPurgeWorker.close();
-        },
-      },
-      {
-        name: "pii-worker",
-        stop: async () => {
-          if (piiLogScannerWorker) await piiLogScannerWorker.close();
-          else appLogger.info("PII worker not running — skipping");
-        },
-      },
-      {
-        name: "pilot-feedback-sla-worker",
-        stop: async () => {
-          if (pilotFeedbackSLAWorker) await pilotFeedbackSLAWorker.close();
-          else appLogger.info("Pilot feedback SLA worker not running — skipping");
+          await closeDeadLetterQueues();
         },
       },
       {
         name: "queue-connections",
         stop: async () => {
-          await reconciliationQueue.close();
-          await treasuryReconciliationQueue.close();
-          await piiScanQueue.close();
-          await webhookSecretPurgeQueue.close();
-          await pilotFeedbackSlaCheckQueue.close();
-          await closeAllQueueConnections();
+          await closeAllQueues();
         },
       },
       {

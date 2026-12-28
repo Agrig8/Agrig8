@@ -30,6 +30,15 @@ export class DisputeCategoryNameConflictError extends Error {
   }
 }
 
+export class DisputeCategoryInUseError extends Error {
+  constructor(id: number, disputeCount: number) {
+    super(
+      `Dispute category with id ${id} is referenced by ${disputeCount} dispute(s) and cannot be deleted`,
+    );
+    this.name = "DisputeCategoryInUseError";
+  }
+}
+
 export class DisputeCategoryService {
   constructor(private prisma: PrismaClient = defaultPrisma) {}
 
@@ -107,10 +116,27 @@ export class DisputeCategoryService {
     return this.formatCategory(category);
   }
 
+  /**
+   * Deactivates a category. Categories referenced by existing disputes are
+   * never hard-deleted; they are soft-deactivated instead so referential
+   * integrity is preserved.
+   */
   async deleteCategory(id: number): Promise<void> {
     const existing = await this.prisma.disputeCategory.findUnique({ where: { id } });
     if (!existing) {
       throw new DisputeCategoryNotFoundError(id);
+    }
+
+    const disputeCount = await this.prisma.dispute.count({
+      where: { categoryId: id },
+    });
+
+    if (disputeCount > 0) {
+      await this.prisma.disputeCategory.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      return;
     }
 
     await this.prisma.disputeCategory.update({

@@ -1,3 +1,4 @@
+import { StyleSheet, TouchableOpacity } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import AdminTradesBatchScreen from './AdminTradesBatchScreen';
@@ -124,5 +125,41 @@ describe('AdminTradesBatchScreen', () => {
       );
     });
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('AdminTradesBatchScreen accessibility (issue #345)', () => {
+  function renderScreen() {
+    (useAuthStore as unknown as jest.Mock).mockReturnValue({ isAdmin: true, clearAuth: jest.fn() });
+    return render(
+      <AdminTradesBatchScreen
+        navigation={createTestNavigation<'AdminTradesBatch'>({ goBack: jest.fn() })}
+        route={createTestRoute('AdminTradesBatch', undefined)}
+      />,
+    );
+  }
+
+  it('labels every control and exposes the chosen status', () => {
+    const screen = renderScreen();
+    for (const control of screen.UNSAFE_getAllByType(TouchableOpacity)) {
+      expect(control.props.accessibilityLabel?.trim()).toBeTruthy();
+    }
+    expect(screen.getByLabelText('Trade IDs, one per line')).toBeTruthy();
+    expect(
+      screen.getByTestId('admin-trades-batch-status-CANCELLED').props.accessibilityState.checked,
+    ).toBe(true);
+    expect(
+      screen.getByTestId('admin-trades-batch-run').props.accessibilityState.disabled,
+    ).toBe(true);
+  });
+
+  it('gives buttons room to grow with the OS text size', () => {
+    const screen = renderScreen();
+    for (const id of ['admin-trades-batch-run', 'admin-trades-batch-status-CANCELLED']) {
+      const style = StyleSheet.flatten(screen.getByTestId(id).props.style);
+      expect(style.height).toBeUndefined();
+      expect(style.maxHeight).toBeUndefined();
+      expect(style.minHeight).toBeGreaterThanOrEqual(44);
+    }
   });
 });
