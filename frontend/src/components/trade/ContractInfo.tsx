@@ -4,6 +4,8 @@ import React from "react";
 import { t } from "@/lib/i18n";
 import type { TradeDetail } from "@/types/trade";
 import { WalletAddressBadge } from "@/components/ui/WalletAddressBadge";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 interface ContractInfoProps {
   trade: TradeDetail;
@@ -39,26 +41,28 @@ function LossRatioBar({
 }
 
 export function ContractInfo({ trade }: ContractInfoProps) {
+  const { locale } = useLocale();
+
   const metaFields = [
-    { label: t("trade.contractId"),  value: trade.contractId },
-    { label: t("trade.incoterms"),   value: trade.incoterms },
-    { label: t("trade.originPort"),  value: trade.originPort },
-    { label: t("trade.destPort"),    value: trade.destinationPort },
-    { label: t("trade.eta"),         value: trade.eta },
-    { label: t("trade.carrier"),     value: trade.carrier },
+    { labelKey: "trade.contract.contractId" as const, value: trade.contractId },
+    { labelKey: "trade.contract.incoterms" as const, value: trade.incoterms },
+    { labelKey: "trade.contract.originPort" as const, value: trade.originPort },
+    { labelKey: "trade.contract.destPort" as const, value: trade.destinationPort },
+    { labelKey: "trade.contract.eta" as const, value: trade.eta },
+    { labelKey: "trade.contract.carrier" as const, value: trade.carrier },
   ];
 
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       <h2 className="text-sm font-semibold text-text-secondary tracking-wide uppercase mb-4">
-        {t("trade.contractDetails")}
+        {t("trade.contract.heading", { locale })}
       </h2>
 
       {/* Contract meta */}
       <div className="grid grid-cols-2 gap-3 mb-5">
-        {metaFields.map(({ label, value }) => (
-          <div key={label}>
-            <p className="text-xs text-text-muted mb-0.5">{label}</p>
+        {metaFields.map(({ labelKey, value }) => (
+          <div key={labelKey}>
+            <p className="text-xs text-text-muted mb-0.5">{t(labelKey, { locale })}</p>
             <p className="text-xs font-semibold text-text-primary truncate">
               {value}
             </p>
@@ -68,7 +72,7 @@ export function ContractInfo({ trade }: ContractInfoProps) {
 
       <div className="mb-5 grid grid-cols-1 gap-3">
         <div>
-          <p className="text-xs text-text-muted mb-1">{t("trade.buyerWallet")}</p>
+          <p className="text-xs text-text-muted mb-1">{t("trade.contract.buyerWallet", { locale })}</p>
           <WalletAddressBadge
             address={trade.buyer.walletAddress}
             truncate="middle"
@@ -78,7 +82,7 @@ export function ContractInfo({ trade }: ContractInfoProps) {
           />
         </div>
         <div>
-          <p className="text-xs text-text-muted mb-1">{t("trade.sellerWallet")}</p>
+          <p className="text-xs text-text-muted mb-1">{t("trade.contract.sellerWallet", { locale })}</p>
           <WalletAddressBadge
             address={trade.seller.walletAddress}
             truncate="middle"
@@ -93,7 +97,7 @@ export function ContractInfo({ trade }: ContractInfoProps) {
       {trade.lossRatios && trade.lossRatios.length > 0 && (
         <div className="border-t border-border-default pt-4">
           <p className="text-xs font-semibold text-text-muted mb-3 tracking-wide uppercase">
-            {t("trade.lossRatios")}
+            {t("trade.contract.lossRatios", { locale })}
           </p>
           {trade.lossRatios.map((ratio) => (
             <LossRatioBar
@@ -137,14 +141,14 @@ export function ContractInfo({ trade }: ContractInfoProps) {
 
           <div className="relative z-10">
             <p className="text-xs font-semibold tracking-widest text-gold mb-0.5">
-              {t("trade.destination")}
+              {t("trade.contract.destination", { locale })}
             </p>
             <p className="text-sm font-bold text-text-primary">
               {trade.destinationPort}
             </p>
             {trade.etaLabel && (
               <p className="text-xs text-text-secondary mt-0.5">
-                {t("trade.etaLabel", { date: trade.etaLabel })}
+                {t("trade.contract.eta", { locale })}: {trade.etaLabel}
               </p>
             )}
           </div>

@@ -22,13 +22,27 @@
  *   1 — a query failed or the output file could not be written
  */
 
-import { appendFileSync } from "fs";
+import { appendFileSync, readFileSync } from "fs";
 import { resolve } from "path";
 
 const PROMETHEUS_URL = process.env.PROMETHEUS_URL || "http://localhost:9090";
 const SNAPSHOT_FILE =
   process.env.SLO_SNAPSHOT_FILE ||
   resolve(__dirname, "../../slo-snapshots/slo-snapshot.jsonl");
+
+const ALERTING_RULES_FILE = resolve(
+  __dirname,
+  "../../infra/prometheus/slo-alerting-rules.yml",
+);
+
+/** Names of the burn-rate alerts defined for an SLO, matched on their `slo` label. */
+function alertsForSlo(rules: string, slo: string): string[] {
+  return rules
+    .split(/^\s*- alert:\s*/m)
+    .slice(1)
+    .filter((block) => new RegExp(`\\bslo:\\s*${slo}\\b`).test(block))
+    .map((block) => block.split(/\s/, 1)[0]);
+}
 
 /** SLO id -> recording-rule series that carries the budget-consumed + burn-window values. */
 const SLOS: Record<string, { ratio: string; budget: string; burn1h?: string; burn6h?: string }[]> = {
@@ -64,10 +78,12 @@ interface SnapshotRow {
   good_ratio: number;
   budget_consumed: number;
   window: string;
-  /** Fast-burn (1h) budget-consumption rate; >1200 would page. */
+  /** Fast-burn (1h) budget-consumption rate; >=14.4 would page. */
   burn_rate_1h?: number;
-  /** Slow-burn (6h) budget-consumption rate; >9.3 would ticket. */
+  /** Slow-burn (6h) budget-consumption rate; >=9.3 would ticket. */
   burn_rate_6h?: number;
+  /** Burn-rate alerts defined for this SLO when the snapshot was taken. */
+  alerts: string[];
 }
 
 async function queryPrometheus(metric: string): Promise<number | null> {
@@ -90,6 +106,7 @@ async function queryPrometheus(metric: string): Promise<number | null> {
 async function run(): Promise<void> {
   const ts = new Date().toISOString();
   const rows: SnapshotRow[] = [];
+  const alertingRules = readFileSync(ALERTING_RULES_FILE, "utf8");
 
   for (const [slo, selectors] of Object.entries(SLOS)) {
     for (const sel of selectors) {
@@ -111,6 +128,7 @@ async function run(): Promise<void> {
         window: "28d",
         ...(burnRate1h !== null ? { burn_rate_1h: burnRate1h } : {}),
         ...(burnRate6h !== null ? { burn_rate_6h: burnRate6h } : {}),
+        alerts: alertsForSlo(alertingRules, slo),
       });
     }
   }

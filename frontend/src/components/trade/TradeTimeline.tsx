@@ -3,6 +3,8 @@
 import React from "react";
 import { t } from "@/lib/i18n";
 import type { TimelineEvent } from "@/types/trade";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 interface TradeTimelineProps {
   events: TimelineEvent[];
@@ -44,6 +46,8 @@ const EVENT_STATUS_STYLES: Record<string, string> = {
 };
 
 export function TradeTimeline({ events }: TradeTimelineProps) {
+  const { locale } = useLocale();
+
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       <div className="flex items-center gap-2 mb-5">
@@ -52,7 +56,7 @@ export function TradeTimeline({ events }: TradeTimelineProps) {
           <path d="M8 2v12M2 4l6 2 6-2" />
         </svg>
         <h2 className="text-sm font-semibold text-text-secondary tracking-wide uppercase">
-          {t("trade.tradLifecycle")}
+          {t("trade.timeline.heading", { locale })}
         </h2>
       </div>
 
@@ -91,7 +95,7 @@ export function TradeTimeline({ events }: TradeTimelineProps) {
                   <div className="flex items-center gap-2 flex-shrink-0">
                     {event.status === "current" && (
                       <span className="text-xs px-2 py-0.5 rounded bg-status-warning/10 text-status-warning border border-status-warning/20 font-medium">
-                        {t("trade.currentState")}
+                        {t("trade.timeline.stageCurrentState", { locale })}
                       </span>
                     )}
                     {event.timestamp && (
@@ -127,10 +131,10 @@ export function TradeTimeline({ events }: TradeTimelineProps) {
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-text-muted mb-0.5">
-                        LIVE TRACKING
+                        {t("trade.contract.liveTracking", { locale })}
                       </p>
                       <p className="text-sm font-semibold text-text-primary">
-                        Tracking #: {event.tracking.trackingNumber}
+                        {t("trade.contract.trackingNumber", { locale, params: { number: event.tracking.trackingNumber } })}
                       </p>
                     </div>
                   </div>

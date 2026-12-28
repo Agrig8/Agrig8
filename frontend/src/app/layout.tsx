@@ -12,6 +12,7 @@ import { ToastContainer } from "@/components/ui/ToastContainer";
 import { ToastProvider } from "@/hooks/useToast";
 import { ThemeProvider } from "@/hooks/useTheme";
 import RegisterSW from "@/components/RegisterSW";
+import { CommandPalette } from "@/components/CommandPalette";
 import { FeatureFlagsProvider } from "@/components/FeatureFlagsProvider";
 import { FlagDebugPanel } from "@/components/admin/FlagDebugPanel";
 
@@ -85,6 +86,7 @@ export default function RootLayout({
               <ToastProvider>
                 <FeatureFlagsProvider>
                   <AppShell>{children}</AppShell>
+                  <CommandPalette />
                   <RegisterSW />
                   <ToastContainer />
                   <FlagDebugPanel />

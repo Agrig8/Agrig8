@@ -6,7 +6,9 @@ import { t } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useAnalytics } from "@/components/AnalyticsProvider";
 import { useToast } from "@/hooks/useToast";
+import { useLocale } from "@/hooks/useLocale";
 import { api, ApiError, TradeResponse } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { NavButton } from "@/components/ui/Navigation";
@@ -14,16 +16,6 @@ import { VirtualizedList } from "@/components/ui/VirtualizedList";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 type TradeStatus = "all" | "active" | "pending" | "completed" | "disputed";
-
-function getFilters(): { label: string; value: TradeStatus }[] {
-  return [
-    { label: t("trade.filterAll"),       value: "all" },
-    { label: t("trade.filterActive"),    value: "active" },
-    { label: t("trade.filterPending"),   value: "pending" },
-    { label: t("trade.filterCompleted"), value: "completed" },
-    { label: t("trade.filterDisputed"),  value: "disputed" },
-  ];
-}
 
 // Status chip tokens: text = status color, bg = status/10, border = status/20.
 // "completed" and "draft" use neutral surface tokens (no alert color).
@@ -59,7 +51,6 @@ function localizeTradeStatus(status: string): string {
 function TradesTableSkeleton() {
   return (
     <div className="rounded-lg border border-border-default overflow-hidden shadow-elev-1">
-      {/* Header: surface-1 (card level) */}
       <div className="border-b border-border-default bg-surface-1 px-4 py-3">
         <div className="grid grid-cols-5 gap-4">
           <Skeleton className="h-3 w-14" />
@@ -69,7 +60,6 @@ function TradesTableSkeleton() {
           <Skeleton className="h-3 w-20" />
         </div>
       </div>
-      {/* Rows: surface-0 (canvas) */}
       <div className="divide-y divide-border-default bg-surface-0">
         {Array.from({ length: 6 }).map((_, index) => (
           <div key={index} className="grid grid-cols-5 gap-4 px-4 py-4">
@@ -89,12 +79,22 @@ export default function TradesPage() {
   const { token, isAuthenticated } = useAuth();
   const { trackApiFailure, trackFunnelStep } = useAnalytics();
   const { addToast } = useToast();
+  const { locale } = useLocale();
   const [activeFilter, setActiveFilter] = useState<TradeStatus>("all");
   const [page, setPage] = useState(1);
   const [trades, setTrades] = useState<TradeResponse[]>([]);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Filter definitions resolved from catalog at render time
+  const FILTERS: { label: string; value: TradeStatus }[] = [
+    { label: t("trade.filter.all", { locale }), value: "all" },
+    { label: t("trade.filter.active", { locale }), value: "active" },
+    { label: t("trade.filter.pending", { locale }), value: "pending" },
+    { label: t("trade.filter.completed", { locale }), value: "completed" },
+    { label: t("trade.filter.disputed", { locale }), value: "disputed" },
+  ];
 
   useEffect(() => {
     trackFunnelStep("trade_page_view", { filter: activeFilter });
@@ -197,11 +197,12 @@ export default function TradesPage() {
           </button>
         </div>
         <Link href="/trades/create">
-          <Button variant="primary">{t("trade.createTrade")}</Button>
+          <Button variant="primary">{t("trade.empty.createTrade", { locale })}</Button>
         </Link>
       </div>
 
-      <div className="mb-6" role="tablist" aria-label={t("trade.filterLabel")}>
+      {/* Filter tabs */}
+      <div className="mb-6" role="tablist" aria-label={t("trade.filter.all", { locale })}>
         <div className="flex items-center gap-2">
           {getFilters().map((filter) => {
             const isActive = activeFilter === filter.value;
@@ -254,11 +255,13 @@ export default function TradesPage() {
                     />
                   </svg>
                 }
-                title={t("trade.emptyTitle")}
-                description={t("trade.emptyDescription")}
+                title={t("trade.empty.noTradesTitle", { locale })}
+                description={t("trade.empty.noTradesDescription", { locale })}
                 action={
                   <Link href="/trades/create">
-                    <Button variant="primary" size="lg">{t("trade.createFirstTrade")}</Button>
+                    <Button variant="primary" size="lg">
+                      {t("trade.empty.noTradesCta", { locale })}
+                    </Button>
                   </Link>
                 }
                 className="py-20"
@@ -271,11 +274,21 @@ export default function TradesPage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border-default bg-surface-1">
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colId")}</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colCounterparty")}</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colAmount")}</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colStatus")}</th>
-                      <th className="text-left px-4 py-3 text-text-muted font-medium">{t("trade.colCreated")}</th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.idHeader", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.counterparty", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.amountHeader", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.statusHeader", { locale })}
+                      </th>
+                      <th className="text-left px-4 py-3 text-text-muted font-medium">
+                        {t("trade.label.createdHeader", { locale })}
+                      </th>
                     </tr>
                   </thead>
                 </table>
@@ -323,11 +336,11 @@ export default function TradesPage() {
                       </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                      <dt className="text-text-muted">{t("trade.colCounterparty")}</dt>
+                      <dt className="text-text-muted">{t("trade.label.counterparty", { locale })}</dt>
                       <dd className="text-text-secondary font-mono truncate">{formatAddress(trade.sellerAddress)}</dd>
-                      <dt className="text-text-muted">{t("trade.colAmount")}</dt>
+                      <dt className="text-text-muted">{t("trade.label.amountHeader", { locale })}</dt>
                       <dd className="text-text-primary">{trade.amountCngn} cNGN</dd>
-                      <dt className="text-text-muted">{t("trade.colCreated")}</dt>
+                      <dt className="text-text-muted">{t("trade.label.createdHeader", { locale })}</dt>
                       <dd className="text-text-secondary">{formatDate(trade.createdAt)}</dd>
                     </dl>
                   </Link>
@@ -340,7 +353,7 @@ export default function TradesPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between mt-6 text-sm text-text-secondary">
               <span>
-                Page {page} of {totalPages}
+                {t("trade.label.pageOf", { locale, params: { page: String(page), total: String(totalPages) } })}
               </span>
               <div className="flex gap-2">
                 <button
@@ -348,14 +361,14 @@ export default function TradesPage() {
                   disabled={page === 1}
                   className="px-3 py-1.5 rounded-md border border-border-default hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  {t("common.back")}
+                  {t("trade.label.previous", { locale })}
                 </button>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
                   className="px-3 py-1.5 rounded-md border border-border-default hover:border-border-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
-                  {t("common.continue")}
+                  {t("trade.label.next", { locale })}
                 </button>
               </div>
             </div>

@@ -17,10 +17,16 @@
  * Usage:
  *   node scripts/check-openapi-types-drift.mjs
  *   node scripts/check-openapi-types-drift.mjs --verbose
+ *
+ * This script is the single entry point for the backend docs gate. In addition
+ * to the schema/type comparison below it also runs the route coverage check
+ * (backend/scripts/check-openapi-route-coverage.mjs) so that both route
+ * coverage and type drift fail closed in the same gate run.
  */
 
 import fs from "fs";
 import path from "path";
+import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,8 +34,48 @@ const ROOT = path.resolve(__dirname, "..");
 
 const OPENAPI_PATH = path.join(ROOT, "backend/src/docs/openapi.json");
 const TYPES_PATH = path.join(ROOT, "frontend/src/lib/api/types.ts");
+const ROUTE_COVERAGE_SCRIPT = path.join(
+  ROOT,
+  "backend/scripts/check-openapi-route-coverage.mjs",
+);
 
 const VERBOSE = process.argv.includes("--verbose");
+
+// ── Route coverage gate ───────────────────────────────────────────────────────
+//
+// Runs the registered-route ↔ OpenAPI path coverage check as part of the same
+// gate. The child process inherits stdio so its actionable report is visible.
+// A missing script is treated as a failure (fail closed) so the gate can never
+// silently skip route coverage.
+function runRouteCoverageGate() {
+  if (!fs.existsSync(ROUTE_COVERAGE_SCRIPT)) {
+    console.error(
+      `❌ Route coverage script not found: ${ROUTE_COVERAGE_SCRIPT}\n` +
+        "   The docs gate requires route coverage to fail closed; restore the script or update this gate.",
+    );
+    return false;
+  }
+
+  const args = [ROUTE_COVERAGE_SCRIPT];
+  if (VERBOSE) args.push("--verbose");
+
+  const result = spawnSync(process.execPath, args, {
+    cwd: ROOT,
+    stdio: "inherit",
+  });
+
+  if (result.error) {
+    console.error(`❌ Failed to run route coverage check: ${result.error.message}`);
+    return false;
+  }
+  if (result.status !== 0) {
+    console.error(
+      `❌ Route coverage check failed (exit code ${result.status ?? "unknown"}).`,
+    );
+    return false;
+  }
+  return true;
+}
 
 // ── Schema → frontend interface mapping ──────────────────────────────────────
 //
@@ -288,16 +334,31 @@ function main() {
 
   if (driftErrors.length === 0) {
     console.log("✅ No drift detected between OpenAPI contract and frontend types.");
+  } else {
+    console.error(`❌ Drift detected (${driftErrors.length} issue${driftErrors.length === 1 ? "" : "s"}):\n`);
+    for (const err of driftErrors) {
+      console.error(`  • ${err}`);
+    }
+    console.error(
+      "\nFix: update frontend/src/lib/api/types.ts to match the OpenAPI contract, or update the spec if the backend has changed.",
+    );
+  }
+
+  // ── Route coverage gate (fail closed) ─────────────────────────────────────
+  console.log();
+  console.log("=== OpenAPI Route Coverage Gate ===");
+  const routeCoverageOk = runRouteCoverageGate();
+
+  if (driftErrors.length === 0 && routeCoverageOk) {
+    console.log("\n✅ Docs gate passed: no type drift and full route coverage.");
     process.exit(0);
   }
 
-  console.error(`❌ Drift detected (${driftErrors.length} issue${driftErrors.length === 1 ? "" : "s"}):\n`);
-  for (const err of driftErrors) {
-    console.error(`  • ${err}`);
+  if (!routeCoverageOk) {
+    console.error(
+      "\n❌ Docs gate failed: registered routes are missing from the OpenAPI document (see report above).",
+    );
   }
-  console.error(
-    "\nFix: update frontend/src/lib/api/types.ts to match the OpenAPI contract, or update the spec if the backend has changed.",
-  );
   process.exit(1);
 }
 

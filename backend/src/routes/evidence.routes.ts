@@ -21,6 +21,7 @@ import { tradeIdParamSchema } from "../schemas/trade.schemas";
 import { env } from "../config/env";
 import { createWalletRateLimiter } from "../lib/rateLimit";
 import { RATE_LIMIT_CONFIG } from "../config/rateLimit";
+import { cursorPaginationMiddleware } from "../middleware/cursorPagination.middleware";
 
 const evidenceUploadLimiter = createWalletRateLimiter(RATE_LIMIT_CONFIG.evidenceUpload, "evidence_upload");
 
@@ -61,6 +62,7 @@ export function createEvidenceRouter(evidenceService = new EvidenceService()) {
         "/trades/:id/evidence", 
         authMiddleware, 
         validateRequest({ params: tradeIdParamSchema }),
+        cursorPaginationMiddleware(),
         async (req: AuthRequest, res: Response) => {
             const callerAddress = req.user?.walletAddress;
             if (!callerAddress) {
@@ -69,9 +71,13 @@ export function createEvidenceRouter(evidenceService = new EvidenceService()) {
             }
 
             try {
+                const pagination = req.cursorPagination;
                 const records = await evidenceService.getEvidenceByTradeId(
                     req.params.id as string,
                     callerAddress,
+                    pagination
+                        ? { cursor: pagination.cursor, limit: pagination.limit }
+                        : undefined,
                 );
                 res.status(200).json({ evidence: records });
             } catch (err) {

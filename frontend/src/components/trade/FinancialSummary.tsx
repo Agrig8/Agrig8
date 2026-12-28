@@ -3,7 +3,8 @@
 import React from "react";
 import { t } from "@/lib/i18n";
 import type { TradeDetail } from "@/types/trade";
-import { formatCngnAmount } from "@/lib/i18n";
+import { formatCngnAmount, t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 import { TradeAmountRow } from "./TradeAmountRow";
 
 interface FinancialSummaryProps {
@@ -40,38 +41,39 @@ function FinancialRow({
 }
 
 export function FinancialSummary({ trade }: FinancialSummaryProps) {
+  const { locale } = useLocale();
   const ngnEquivalent = Math.round(trade.vaultAmountLocked * 1600);
 
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-sm font-semibold text-text-secondary tracking-wide uppercase">
-          {t("trade.financialSummary")}
+          {t("trade.financial.heading", { locale })}
         </h2>
-        <span className="text-xs text-text-muted">{t("trade.allAmountsInCngn")}</span>
+        <span className="text-xs text-text-muted">{t("trade.financial.allAmountsIn", { locale })}</span>
       </div>
 
       <TradeAmountRow
         amountCngn={trade.vaultAmountLocked}
         amountLocal={ngnEquivalent}
         currencyLocal="NGN"
-        label={t("trade.vaultAmountLocked")}
+        label={t("trade.vault.vaultAmountLocked", { locale })}
         highlighted
       />
 
       {/* Line items */}
       <div>
         <FinancialRow
-          label={t("trade.assetValue")}
+          label={t("trade.vault.assetValue", { locale })}
           value={`${formatCngnAmount(trade.assetValue)} cNGN`}
         />
         <FinancialRow
-          label={t("trade.platformFee", { percent: String(trade.platformFeePercent) })}
+          label={t("trade.vault.platformFee", { locale, params: { percent: String(trade.platformFeePercent) } })}
           value={`${formatCngnAmount(trade.platformFee)} cNGN`}
           highlight
         />
         <FinancialRow
-          label={t("trade.networkGasEst")}
+          label={t("trade.vault.networkGasEst", { locale })}
           value={`${trade.networkGasEst} ETH`}
           dimmed
         />
@@ -93,10 +95,10 @@ export function FinancialSummary({ trade }: FinancialSummaryProps) {
         </div>
         <div>
           <p className="text-xs font-semibold text-emerald mb-0.5 tracking-wide">
-            {t("trade.smartContractSecured")}
+            {t("trade.vault.smartContractSecured", { locale })}
           </p>
           <p className="text-xs text-text-secondary leading-relaxed">
-            {t("trade.smartContractBody")}
+            {t("trade.vault.smartContractBody", { locale })}
           </p>
         </div>
       </div>

@@ -5,6 +5,8 @@ import { Star } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { TradeParty } from "@/types/trade";
 import { WalletAddressBadge } from "@/components/ui/WalletAddressBadge";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 interface PartiesPanelProps {
   buyer: TradeParty;
@@ -13,12 +15,12 @@ interface PartiesPanelProps {
 
 function PartyCard({
   party,
-  role,
+  roleLabel,
 }: {
   party: TradeParty;
-  role: "BUYER" | "SELLER";
+  roleLabel: string;
 }) {
-  const roleLabel = role === "BUYER" ? t("trade.rolesBuyer") : t("trade.rolesSeller");
+  const { locale } = useLocale();
 
   return (
     <div className="flex-1 bg-elevated rounded-lg p-4 border border-border-default">
@@ -57,7 +59,7 @@ function PartyCard({
 
       {/* Trust Score */}
       <div className="flex items-center justify-between mt-4 pt-3 border-t border-border-default">
-        <span className="text-xs text-text-muted">{t("trade.trustScore")}</span>
+        <span className="text-xs text-text-muted">{t("trade.parties.trustScore", { locale })}</span>
         <div className="flex items-center gap-1.5">
           <span className="text-emerald font-bold text-sm">{party.trustScore}</span>
           <div className="flex gap-0.5">
@@ -79,13 +81,15 @@ function PartyCard({
 }
 
 export function PartiesPanel({ buyer, seller }: PartiesPanelProps) {
+  const { locale } = useLocale();
+
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       <h2 className="text-sm font-semibold text-text-secondary mb-4 tracking-wide uppercase">
-        {t("trade.tradingParties")}
+        {t("trade.parties.heading", { locale })}
       </h2>
       <div className="flex flex-col sm:flex-row gap-4">
-        <PartyCard party={buyer} role="BUYER" />
+        <PartyCard party={buyer} roleLabel={t("trade.parties.theBuyer", { locale })} />
 
         {/* Connector */}
         <div className="hidden sm:flex flex-col items-center justify-center gap-1 px-2">
@@ -98,7 +102,7 @@ export function PartiesPanel({ buyer, seller }: PartiesPanelProps) {
           <div className="w-px h-8 bg-border-default" />
         </div>
 
-        <PartyCard party={seller} role="SELLER" />
+        <PartyCard party={seller} roleLabel={t("trade.parties.theSeller", { locale })} />
       </div>
     </div>
   );

@@ -1,13 +1,24 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { FileText } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { TradeDetail } from "@/types/trade";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 interface TradeHeaderProps {
   trade: TradeDetail;
 }
+
+const TERMINAL_STATUSES = new Set([
+  "SETTLED",
+  "COMPLETED",
+  "CANCELLED",
+  "CANCELED",
+  "CLOSED",
+]);
 
 const STATUS_STYLES: Record<string, string> = {
   "IN TRANSIT":
@@ -22,34 +33,28 @@ const STATUS_STYLES: Record<string, string> = {
     "bg-status-draft/10 text-status-draft border border-status-draft/30",
 };
 
-/** Map raw API status values to catalog keys. */
-function localizeStatus(status: string): string {
-  const keyMap: Record<string, string> = {
-    PENDING:    t("trade.status.pending"),
-    FUNDED:     t("trade.status.funded"),
-    "IN TRANSIT": t("trade.status.inTransit"),
-    SETTLED:    t("trade.status.settled"),
-    DISPUTED:   t("trade.status.disputed"),
-    DRAFT:      t("trade.status.draft"),
-    CANCELLED:  t("trade.status.cancelled"),
-    ACTIVE:     t("trade.status.active"),
-    COMPLETED:  t("trade.status.completed"),
-    LOCKED:     t("trade.status.locked"),
-    DELIVERED:  t("trade.status.delivered"),
-  };
-  return keyMap[status.toUpperCase()] ?? status;
-}
+/** Map the raw API status value to its catalog key. */
+const STATUS_KEY_MAP: Record<string, Parameters<typeof t>[0]> = {
+  "IN TRANSIT": "trade.status.inTransit",
+  PENDING: "trade.status.pending",
+  SETTLED: "trade.status.settled",
+  DISPUTED: "trade.status.disputed",
+  DRAFT: "trade.status.draft",
+  FUNDED: "trade.status.funded",
+  CANCELLED: "trade.status.cancelled",
+};
 
 export function TradeHeader({ trade }: TradeHeaderProps) {
-  const statusStyle =
-    STATUS_STYLES[trade.status] ?? STATUS_STYLES["DRAFT"];
+  const { locale } = useLocale();
+  const statusStyle = STATUS_STYLES[trade.status] ?? STATUS_STYLES["DRAFT"];
+  const statusLabelKey = STATUS_KEY_MAP[trade.status] ?? "trade.status.draft";
 
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-xs text-text-muted mb-4">
         <span className="hover:text-text-secondary cursor-pointer transition-colors">
-          {t("trade.breadcrumbTrades")}
+          {t("trade.empty.createTrade", { locale })}
         </span>
         <span>/</span>
         <span className="text-text-secondary">{trade.id}</span>
@@ -67,7 +72,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tracking-wide ${statusStyle}`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-              {localizeStatus(trade.status)}
+              {t(statusLabelKey, { locale })}
             </span>
 
             {/* Initiated date */}
@@ -82,7 +87,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
                 <rect x="1" y="2" width="14" height="13" rx="2" />
                 <path d="M1 6h14M5 1v2M11 1v2" />
               </svg>
-              {t("trade.initiatedLabel", { date: trade.initiatedAt })}
+              {t("trade.label.initiatedAt", { locale, params: { date: trade.initiatedAt } })}
             </span>
 
             {/* Commodity category tag */}
@@ -94,9 +99,19 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
 
         {/* Action buttons */}
         <div className="flex gap-3 flex-shrink-0">
+          {isTerminal && (
+            <Link
+              href={`/trades/${trade.id}/receipt`}
+              aria-label={`View receipt for trade ${trade.id}`}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border-default text-text-secondary text-sm font-medium hover:border-border-hover hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-card transition-all"
+            >
+              <FileText className="w-4 h-4" aria-hidden="true" />
+              View Receipt
+            </Link>
+          )}
           <button className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border-default text-text-secondary text-sm font-medium hover:border-border-hover hover:text-text-primary transition-all">
             <FileText className="w-4 h-4" />
-            {t("trade.action.viewContract")}
+            {t("trade.action.viewContract", { locale })}
           </button>
           <button className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-gold-cta text-text-inverse text-sm font-semibold hover:shadow-glow-gold transition-all">
             <svg
@@ -109,7 +124,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
               <circle cx="8" cy="8" r="7" />
               <path d="M5 8l2.5 2.5L11 5.5" />
             </svg>
-            {t("trade.action.confirmDelivery")}
+            {t("trade.action.confirmDelivery", { locale })}
           </button>
         </div>
       </div>

@@ -9,6 +9,7 @@ import { EncryptionService } from "../services/encryption.service";
 import { getAdminAllowlistLowercase } from "../lib/accessControl";
 import { validateRequest } from "../middleware/validateRequest";
 import { idempotencyMiddleware } from "../middleware/idempotency";
+import { cursorPaginationMiddleware } from "../middleware/cursorPagination.middleware";
 import { 
   createTradeSchema, 
   tradeIdParamSchema, 
@@ -76,6 +77,7 @@ export function createTradeRouter(prisma: PrismaClient = defaultPrisma) {
   router.get(
     "/", 
     authMiddleware, 
+    cursorPaginationMiddleware,
     validateRequest({ query: listTradesQuerySchema }),
     async (req: AuthRequest, res, next: NextFunction) => {
       const callerAddress = requireWalletFromJwt(req, res);
@@ -84,12 +86,13 @@ export function createTradeRouter(prisma: PrismaClient = defaultPrisma) {
       }
 
       try {
-        const { status, page, limit, sort } = req.query as any;
+        const { status } = req.query as any;
+        const { limit, cursor, sort } = req.cursorPagination;
 
         const result = await tradeService.listUserTrades(callerAddress, {
           status,
-          page,
           limit,
+          cursor,
           sort,
         });
 
