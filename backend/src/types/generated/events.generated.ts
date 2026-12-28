@@ -45,6 +45,11 @@ export enum GeneratedEventType {
   MediatorWeightUpdated = "MediatorWeightUpdated",
   DeadlineExtensionBudget = "DeadlineExtensionBudget",
   ExtensionPolicyUpdated = "ExtensionPolicyUpdated",
+  // Issue #277 — complete clawback lifecycle telemetry
+  ClawbackEnabledChanged = "ClawbackEnabledChanged",
+  ClawbackQueued = "ClawbackQueued",
+  ClawbackCancelled = "ClawbackCancelled",
+  AdminClawbackExecuted = "AdminClawbackExecuted",
 }
 
 /**
@@ -89,6 +94,11 @@ export const TOPIC_TO_EVENT_TYPE: Readonly<Record<string, GeneratedEventType>> =
   "MEDWGT": GeneratedEventType.MediatorWeightUpdated,
   "DEDBGT": GeneratedEventType.DeadlineExtensionBudget,
   "EXTPOL": GeneratedEventType.ExtensionPolicyUpdated,
+  // Issue #277 — complete clawback lifecycle telemetry
+  "CLWCHG": GeneratedEventType.ClawbackEnabledChanged,
+  "CLWQUE": GeneratedEventType.ClawbackQueued,
+  "CLWCAN": GeneratedEventType.ClawbackCancelled,
+  "ADMEXE": GeneratedEventType.AdminClawbackExecuted,
 };
 
 /** Full topic tuple each event is published under. */
@@ -437,6 +447,46 @@ export interface ExtensionPolicyUpdatedPayload {
   schema_version: number;
 }
 
+/** Payload of the `CLWCHG` event — Issue #277. */
+export interface ClawbackEnabledChangedPayload {
+  enabled: boolean;
+  admin: string;
+  timestamp: bigint;
+  schema_version: number;
+}
+
+/** Payload of the `CLWQUE` event — Issue #277. */
+export interface ClawbackQueuedPayload {
+  operation_id: bigint;
+  trade_id: bigint;
+  clawback_amount: bigint;
+  destination: string;
+  queued_at: bigint;
+  execute_after: bigint;
+  admin: string;
+  schema_version: number;
+}
+
+/** Payload of the `CLWCAN` event — Issue #277. */
+export interface ClawbackCancelledPayload {
+  operation_id: bigint;
+  trade_id: bigint;
+  cancelled_at: bigint;
+  admin: string;
+  schema_version: number;
+}
+
+/** Payload of the `ADMEXE` event — Issue #277. */
+export interface AdminClawbackExecutedPayload {
+  trade_id: bigint;
+  clawback_amount: bigint;
+  remaining_amount: bigint;
+  destination: string;
+  admin: string;
+  partial: boolean;
+  schema_version: number;
+}
+
 /** Payload type for a given event type. */
 export interface EventPayloadMap {
   [GeneratedEventType.Initialized]: InitializedPayload;
@@ -474,6 +524,11 @@ export interface EventPayloadMap {
   [GeneratedEventType.MediatorWeightUpdated]: MediatorWeightUpdatedPayload;
   [GeneratedEventType.DeadlineExtensionBudget]: DeadlineExtensionBudgetPayload;
   [GeneratedEventType.ExtensionPolicyUpdated]: ExtensionPolicyUpdatedPayload;
+  // Issue #277 — complete clawback lifecycle telemetry
+  [GeneratedEventType.ClawbackEnabledChanged]: ClawbackEnabledChangedPayload;
+  [GeneratedEventType.ClawbackQueued]: ClawbackQueuedPayload;
+  [GeneratedEventType.ClawbackCancelled]: ClawbackCancelledPayload;
+  [GeneratedEventType.AdminClawbackExecuted]: AdminClawbackExecutedPayload;
 }
 
 /** Events that move a trade's status, and where they move it to. */

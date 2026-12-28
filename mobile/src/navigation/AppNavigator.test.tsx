@@ -1,12 +1,20 @@
 import type { ForwardedRef, ReactNode } from 'react';
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { AppNavigator } from './AppNavigator';
 import * as useDeepLinkHook from '../hooks/useDeepLink';
+import { useAuthStore } from '../stores/authStore';
+
+const mockResetRoot = jest.fn();
 
 // Mock React Navigation
 jest.mock('@react-navigation/native', () => ({
   NavigationContainer: jest.requireActual<typeof import('react')>('react').forwardRef(
-    ({ children }: { children: ReactNode }, _ref: ForwardedRef<unknown>) => children,
+    ({ children }: { children: ReactNode }, ref: ForwardedRef<unknown>) => {
+      jest
+        .requireActual<typeof import('react')>('react')
+        .useImperativeHandle(ref, () => ({ resetRoot: mockResetRoot }));
+      return children;
+    },
   ),
   useFocusEffect: jest.fn(),
   useNavigation: jest.fn(),
@@ -73,6 +81,22 @@ describe('AppNavigator', () => {
     const { toJSON } = render(<AppNavigator isAuthenticated={false} />);
 
     expect(toJSON()).toBeTruthy();
+  });
+
+  it('opens the connect screen when the session expires, but not on a normal logout', () => {
+    (useDeepLinkHook.useDeepLink as jest.Mock).mockReturnValue({
+      handleUrl: jest.fn(),
+      handleDeepLink: jest.fn(),
+      resumePendingDeepLink: jest.fn(),
+    });
+    useAuthStore.setState({ disconnectReason: null });
+    const { rerender } = render(<AppNavigator isAuthenticated={true} />);
+    rerender(<AppNavigator isAuthenticated={false} />);
+    expect(mockResetRoot).not.toHaveBeenCalled();
+
+    act(() => useAuthStore.setState({ disconnectReason: 'expired' }));
+    expect(mockResetRoot).toHaveBeenCalledWith({ index: 0, routes: [{ name: 'WalletConnect' }] });
+    act(() => useAuthStore.setState({ disconnectReason: null }));
   });
 
   it('resumes a pending deep link when the user is authenticated', () => {

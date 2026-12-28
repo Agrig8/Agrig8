@@ -41,6 +41,15 @@ export interface AdminErrorView {
   requestId?: string;
 }
 
+/** True when the backend answered 401, whichever error type carries it (issue #341). */
+export function isUnauthorizedError(error: unknown): boolean {
+  const { status, response } = (error ?? {}) as {
+    status?: unknown;
+    response?: { status?: unknown };
+  };
+  return status === 401 || response?.status === 401;
+}
+
 export interface RawBackendErrorBody {
   code?: string;
   message?: string;

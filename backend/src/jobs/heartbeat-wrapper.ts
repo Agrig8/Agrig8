@@ -8,8 +8,72 @@
 import { Job } from "bullmq";
 import { jobHeartbeatService, JobType, HeartbeatPingData } from "../services/jobHeartbeat.service";
 import { appLogger } from "../middleware/logger";
+import { jobLeadership, LeadershipUnavailableError } from "../lib/jobLeadership";
 
 export type JobProcessor<T = any> = (job: Job<T>) => Promise<any>;
+
+/**
+ * Result returned when a job run is skipped because this instance does not
+ * hold (or could not acquire) leadership for the job type.
+ */
+export interface LeadershipSkippedResult {
+  skipped: true;
+  reason: "not_leader" | "leadership_unavailable";
+  jobType: JobType;
+}
+
+function isLeadershipSkipped(result: unknown): result is LeadershipSkippedResult {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    (result as LeadershipSkippedResult).skipped === true
+  );
+}
+
+/**
+ * Acquire leadership for a job type, returning null when this instance should
+ * not run the job (another instance is leader or Redis is unavailable).
+ */
+async function tryAcquireLeadership(
+  jobType: JobType,
+  jobId?: string,
+): Promise<{ token: string; fencingToken: number } | null> {
+  try {
+    const lease = await jobLeadership.acquire(jobType, { jobId });
+    if (!lease) {
+      appLogger.info(
+        { jobType, jobId },
+        "[JobLeadership] Not leader for job type; skipping run",
+      );
+      return null;
+    }
+    return { token: lease.token, fencingToken: lease.fencingToken };
+  } catch (err) {
+    if (err instanceof LeadershipUnavailableError) {
+      appLogger.warn(
+        { jobType, jobId, error: err.message },
+        "[JobLeadership] Leadership unavailable (Redis); pausing job run",
+      );
+      return null;
+    }
+    throw err;
+  }
+}
+
+async function releaseLeadership(
+  jobType: JobType,
+  token: string,
+  jobId?: string,
+): Promise<void> {
+  try {
+    await jobLeadership.release(jobType, token);
+  } catch (err) {
+    appLogger.warn(
+      { jobType, jobId, error: (err as Error).message },
+      "[JobLeadership] Failed to release leadership",
+    );
+  }
+}
 
 /**
  * Wraps a job processor to add automatic heartbeat pinging
@@ -31,10 +95,27 @@ export function withHeartbeat(
     let result: any;
     let error: Error | null = null;
 
+    // Acquire leadership before doing any work. If another instance is leader
+    // or Redis is unavailable, pause instead of running leaderless.
+    const lease = await tryAcquireLeadership(jobType, job.id);
+    if (!lease) {
+      const skipped: LeadershipSkippedResult = {
+        skipped: true,
+        reason: "not_leader",
+        jobType,
+      };
+      await jobHeartbeatService.ping(jobType, {
+        status: "skipped",
+        leadership: { isLeader: false, fencingToken: null },
+      });
+      return skipped;
+    }
+
     try {
       // Ping job start
       await jobHeartbeatService.ping(jobType, {
         status: "started",
+        leadership: { isLeader: true, fencingToken: lease.fencingToken },
       });
 
       // Execute job processor
@@ -46,6 +127,7 @@ export function withHeartbeat(
         status: "completed",
         result,
         duration,
+        leadership: { isLeader: true, fencingToken: lease.fencingToken },
       });
 
       appLogger.info(
@@ -63,6 +145,7 @@ export function withHeartbeat(
         status: "failed",
         error: error.message,
         duration,
+        leadership: { isLeader: true, fencingToken: lease.fencingToken },
       });
 
       appLogger.error(
@@ -76,6 +159,8 @@ export function withHeartbeat(
       );
 
       throw error;
+    } finally {
+      await releaseLeadership(jobType, lease.token, job.id);
     }
   };
 }
@@ -94,9 +179,25 @@ export function JobHeartbeatDecorator(jobType: JobType) {
 
     constructor.prototype.process = async function (job: Job) {
       const startTime = Date.now();
+
+      const lease = await tryAcquireLeadership(jobType, job.id);
+      if (!lease) {
+        const skipped: LeadershipSkippedResult = {
+          skipped: true,
+          reason: "not_leader",
+          jobType,
+        };
+        await jobHeartbeatService.ping(jobType, {
+          status: "skipped",
+          leadership: { isLeader: false, fencingToken: null },
+        });
+        return skipped;
+      }
+
       try {
         await jobHeartbeatService.ping(jobType, {
           status: "started",
+          leadership: { isLeader: true, fencingToken: lease.fencingToken },
         });
 
         const result = await originalProcess.call(this, job);
@@ -106,6 +207,7 @@ export function JobHeartbeatDecorator(jobType: JobType) {
           status: "completed",
           result,
           duration,
+          leadership: { isLeader: true, fencingToken: lease.fencingToken },
         });
 
         return result;
@@ -115,8 +217,11 @@ export function JobHeartbeatDecorator(jobType: JobType) {
           status: "failed",
           error: String(error),
           duration,
+          leadership: { isLeader: true, fencingToken: lease.fencingToken },
         });
         throw error;
+      } finally {
+        await releaseLeadership(jobType, lease.token, job.id);
       }
     };
 

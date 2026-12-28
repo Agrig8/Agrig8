@@ -1,29 +1,186 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useCallback } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { api, type SearchResultItem } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 
-interface GroupedResults {
+export interface GroupedResults {
   trades: SearchResultItem[];
   users: SearchResultItem[];
   contracts: SearchResultItem[];
 }
 
-const EMPTY_RESULTS: GroupedResults = { trades: [], users: [], contracts: [] };
+export interface FlattenedSearchResult extends SearchResultItem {
+  category: keyof GroupedResults;
+  categoryLabel: string;
+  href: string;
+}
 
-const CATEGORY_LABELS: Record<keyof GroupedResults, string> = {
+export const EMPTY_RESULTS: GroupedResults = {
+  trades: [],
+  users: [],
+  contracts: [],
+};
+
+export const CATEGORY_LABELS: Record<keyof GroupedResults, string> = {
   trades: "Trades",
   users: "Users",
   contracts: "Contracts",
 };
 
-const CATEGORY_PATHS: Record<keyof GroupedResults, string> = {
+export const CATEGORY_PATHS: Record<keyof GroupedResults, string> = {
   trades: "/trades",
   users: "/users",
   contracts: "/contracts",
 };
+
+export function flattenSearchResults(
+  results: GroupedResults,
+): FlattenedSearchResult[] {
+  return (Object.keys(CATEGORY_LABELS) as Array<keyof GroupedResults>).flatMap(
+    (category) =>
+      results[category].map((item) => ({
+        ...item,
+        category,
+        categoryLabel: CATEGORY_LABELS[category],
+        href: `${CATEGORY_PATHS[category]}/${item.id}`,
+      })),
+  );
+}
+
+export interface UseGlobalSearchQueryOptions {
+  /** Whether to report an error when unauthenticated. Defaults to true. */
+  requireAuthError?: boolean;
+  /** Debounce interval in milliseconds. Defaults to 300. */
+  debounceMs?: number;
+  /** Optional callback invoked when fresh results arrive. */
+  onResultsLoaded?: (results: GroupedResults) => void;
+}
+
+export interface UseGlobalSearchQueryState {
+  results: GroupedResults;
+  flatResults: FlattenedSearchResult[];
+  hasResults: boolean;
+  loading: boolean;
+  error: string | null;
+  reset: () => void;
+}
+
+export function useGlobalSearchQuery(
+  query: string,
+  isOpen: boolean,
+  token: string | null,
+  options: UseGlobalSearchQueryOptions = {},
+): UseGlobalSearchQueryState {
+  const { requireAuthError = true, debounceMs = 300, onResultsLoaded } = options;
+
+  const [fetched, setFetched] = useState<{
+    query: string;
+    results: GroupedResults;
+    error: string | null;
+  }>({
+    query: "",
+    results: EMPTY_RESULTS,
+    error: null,
+  });
+  const [loading, setLoading] = useState(false);
+
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onResultsLoadedRef = useRef(onResultsLoaded);
+
+  useEffect(() => {
+    onResultsLoadedRef.current = onResultsLoaded;
+  }, [onResultsLoaded]);
+
+  const trimmedQuery = query.trim();
+
+  useEffect(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+
+    if (!isOpen || !trimmedQuery) {
+      return;
+    }
+
+    let cancelled = false;
+
+    debounceRef.current = setTimeout(async () => {
+      if (cancelled) return;
+
+      if (!token) {
+        if (requireAuthError) {
+          setFetched({
+            query: trimmedQuery,
+            results: EMPTY_RESULTS,
+            error: "Please sign in to search",
+          });
+        }
+        return;
+      }
+
+      setLoading(true);
+
+      try {
+        const data = await api.search.query(token, trimmedQuery);
+        if (cancelled) return;
+        setFetched({
+          query: trimmedQuery,
+          results: data,
+          error: null,
+        });
+        onResultsLoadedRef.current?.(data);
+      } catch {
+        if (cancelled) return;
+        setFetched({
+          query: trimmedQuery,
+          results: EMPTY_RESULTS,
+          error: "Search failed. Please try again.",
+        });
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }, debounceMs);
+
+    return () => {
+      cancelled = true;
+      if (debounceRef.current) {
+        clearTimeout(debounceRef.current);
+        debounceRef.current = null;
+      }
+    };
+  }, [trimmedQuery, isOpen, token, requireAuthError, debounceMs]);
+
+  const reset = useCallback(() => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    setFetched({ query: "", results: EMPTY_RESULTS, error: null });
+    setLoading(false);
+  }, []);
+
+  const isActiveQuery = isOpen && trimmedQuery.length > 0 && fetched.query === trimmedQuery;
+  const results = isActiveQuery ? fetched.results : EMPTY_RESULTS;
+  const error = isActiveQuery ? fetched.error : null;
+  const effectiveLoading = isOpen && trimmedQuery.length > 0 ? loading : false;
+
+  const flatResults = useMemo(() => flattenSearchResults(results), [results]);
+  const hasResults = flatResults.length > 0;
+
+  return {
+    results,
+    flatResults,
+    hasResults,
+    loading: effectiveLoading,
+    error,
+    reset,
+  };
+}
 
 interface GlobalSearchProps {
   /** Called when the overlay is dismissed without a selection */
@@ -35,39 +192,33 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
   const { token } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<GroupedResults>(EMPTY_RESULTS);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
   const shouldRestoreFocusRef = useRef(true);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listboxId = useId();
 
-  const allItems = [
-    ...results.trades.map((r) => ({ ...r, category: "trades" as const })),
-    ...results.users.map((r) => ({ ...r, category: "users" as const })),
-    ...results.contracts.map((r) => ({ ...r, category: "contracts" as const })),
-  ];
+  const { results, flatResults, hasResults, loading, error, reset } =
+    useGlobalSearchQuery(query, isOpen, token, {
+      onResultsLoaded: () => setActiveIndex(-1),
+    });
 
   const open = useCallback(() => {
     setIsOpen(true);
     setQuery("");
-    setResults(EMPTY_RESULTS);
-    setError(null);
+    reset();
     setActiveIndex(-1);
-  }, []);
+  }, [reset]);
 
   const close = useCallback(() => {
     setIsOpen(false);
     setQuery("");
-    setResults(EMPTY_RESULTS);
+    reset();
     setActiveIndex(-1);
     onClose?.();
-  }, [onClose]);
+  }, [onClose, reset]);
 
   useEffect(() => {
     if (isOpen) {
@@ -121,46 +272,8 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, open, close]);
 
-  // Debounced search
-  useEffect(() => {
-    if (!isOpen) return;
-
-    if (!query.trim()) {
-      setResults(EMPTY_RESULTS);
-      setError(null);
-      return;
-    }
-
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    debounceRef.current = setTimeout(async () => {
-      if (!token) {
-        setError("Please sign in to search");
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
-      try {
-        const data = await api.search.query(token, query.trim());
-        setResults(data);
-        setActiveIndex(-1);
-      } catch {
-        setError("Search failed. Please try again.");
-        setResults(EMPTY_RESULTS);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, [query, isOpen, token]);
-
-  function handleSelect(item: SearchResultItem & { category: keyof GroupedResults }) {
-    router.push(`${CATEGORY_PATHS[item.category]}/${item.id}`);
+  function handleSelect(item: FlattenedSearchResult) {
+    router.push(item.href);
     shouldRestoreFocusRef.current = false;
     close();
   }
@@ -168,20 +281,15 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
   function handleKeyNavigation(e: React.KeyboardEvent) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, allItems.length - 1));
+      setActiveIndex((i) => Math.min(i + 1, flatResults.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, -1));
-    } else if (e.key === "Enter" && activeIndex >= 0 && allItems[activeIndex]) {
+    } else if (e.key === "Enter" && activeIndex >= 0 && flatResults[activeIndex]) {
       e.preventDefault();
-      handleSelect(allItems[activeIndex]);
+      handleSelect(flatResults[activeIndex]);
     }
   }
-
-  const hasResults =
-    results.trades.length > 0 ||
-    results.users.length > 0 ||
-    results.contracts.length > 0;
 
   if (!isOpen) {
     return (
@@ -209,7 +317,9 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
       aria-modal="true"
       aria-label="Global search"
       className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-overlay backdrop-blur-sm"
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
     >
       <div className="w-full max-w-xl rounded-2xl border border-border-default bg-bg-card shadow-modal overflow-hidden">
         {/* Search input */}
@@ -227,7 +337,7 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
             aria-expanded={hasResults}
             aria-controls={listboxId}
             aria-activedescendant={
-              activeIndex >= 0 && allItems[activeIndex]
+              activeIndex >= 0 && flatResults[activeIndex]
                 ? `${listboxId}-option-${activeIndex}`
                 : undefined
             }
@@ -272,20 +382,20 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
           <div id={listboxId} role="listbox" aria-label="Search results">
             {hasResults &&
               (Object.keys(CATEGORY_LABELS) as Array<keyof GroupedResults>).map((category) => {
-              const items = results[category];
-              if (items.length === 0) return null;
+                const items = results[category];
+                if (items.length === 0) return null;
 
-              const baseOffset =
-                category === "trades"
-                  ? 0
-                  : category === "users"
-                    ? results.trades.length
-                    : results.trades.length + results.users.length;
+                const baseOffset =
+                  category === "trades"
+                    ? 0
+                    : category === "users"
+                      ? results.trades.length
+                      : results.trades.length + results.users.length;
 
                 return (
                   <div key={category} role="group" aria-label={CATEGORY_LABELS[category]} className="mb-1">
                     <p aria-hidden="true" className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-muted">
-                    {CATEGORY_LABELS[category]}
+                      {CATEGORY_LABELS[category]}
                     </p>
                     {items.map((item, idx) => {
                       const globalIdx = baseOffset + idx;
@@ -296,7 +406,14 @@ export function GlobalSearch({ onClose }: GlobalSearchProps) {
                           id={`${listboxId}-option-${globalIdx}`}
                           role="option"
                           aria-selected={isActive}
-                          onClick={() => handleSelect({ ...item, category })}
+                          onClick={() =>
+                            handleSelect({
+                              ...item,
+                              category,
+                              categoryLabel: CATEGORY_LABELS[category],
+                              href: `${CATEGORY_PATHS[category]}/${item.id}`,
+                            })
+                          }
                           className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
                             isActive
                               ? "bg-bg-elevated text-text-primary"

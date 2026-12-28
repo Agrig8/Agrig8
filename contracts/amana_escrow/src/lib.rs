@@ -147,11 +147,81 @@ pub const MAX_FEE_BPS: u32 = 500;
 /// via [`EscrowContract::get_max_evidence_per_party`] instead of hardcoding it.
 pub const MAX_EVIDENCE_PER_PARTY: u32 = 10;
 
+/// Maximum number of release tranches a staged trade may be split into (#280).
+///
+/// Bounds the per-trade tranche vector so a caller cannot bloat persistent
+/// storage (and every later read's gas cost) with an unbounded list.
+pub const MAX_TRANCHES: u32 = 32;
+
+/// Validates a caller-supplied tranche list against the trade gross amount
+/// (#280). Shared by `create_staged_trade` and `set_trade_tranches` so both
+/// entry points enforce identical boundary rules:
+/// - non-empty and at most [`MAX_TRANCHES`] entries,
+/// - every entry strictly positive,
+/// - the sum equals `gross` exactly, computed with checked arithmetic so an
+///   adversarial list can never overflow or wrap.
+fn validate_tranches(env: &Env, tranches: &Vec<i128>, gross: i128) -> Vec<ReleaseTranche> {
+    assert!(!tranches.is_empty(), "tranches must not be empty");
+    assert!(
+        tranches.len() <= MAX_TRANCHES,
+        "tranche count exceeds maximum"
+    );
+    let mut sum: i128 = 0;
+    let mut release_tranches = Vec::new(env);
+    for t_amt in tranches.iter() {
+        assert!(t_amt > 0, "tranche amount must be positive");
+        sum = sum.checked_add(t_amt).expect("tranche sum overflow");
+        release_tranches.push_back(ReleaseTranche {
+            amount: t_amt,
+            released: false,
+        });
+    }
+    assert!(
+        sum == gross,
+        "tranches must sum exactly to trade amount"
+    );
+    release_tranches
+}
+
 fn checked_fee_amount(amount: i128, fee_bps: u32) -> i128 {
     amount
         .checked_mul(fee_bps as i128)
         .expect("fee calculation overflow")
         / BPS_DIVISOR
+}
+
+/// Deterministic dust/remainder routing rule (#267).
+///
+/// Every split in this contract floors each party's proportional share and
+/// routes the leftover stroops (the "dust") to a single, fixed destination:
+/// the **seller**. This is the same rule everywhere a split happens
+/// (`resolve_dispute` / `settle_dispute` and the staged `release_tranche`
+/// path), so the conservation invariant
+///
+///     buyer_share + seller_share + fee + dust == escrowed_amount
+///
+/// always holds with `dust` credited to the seller. The backend mirrors this
+/// destination in `backend/src/lib/lossAllocation.ts`.
+///
+/// Returns `(seller_share, buyer_share, fee, dust)` where `dust` is the
+/// remainder that is added to `seller_share` by the caller.
+fn split_with_dust_to_seller(
+    total: i128,
+    seller_bps: u32,
+    fee_bps: u32,
+) -> (i128, i128, i128, i128) {
+    let seller_floor = total
+        .checked_mul(seller_bps as i128)
+        .expect("split overflow")
+        / BPS_DIVISOR;
+    let buyer_floor = total
+        .checked_mul((BPS_DIVISOR - seller_bps as i128) as i128)
+        .expect("split overflow")
+        / BPS_DIVISOR;
+    let fee = checked_fee_amount(seller_floor, fee_bps);
+    let dust = total - seller_floor - buyer_floor;
+    let seller_share = seller_floor - fee + dust;
+    (seller_share, buyer_floor, fee, dust)
 }
 
 fn checked_loss_amount(total: i128, loss_bps: i128, seller_loss_bps: u32) -> i128 {
@@ -458,16 +528,71 @@ pub struct PathPaymentExecutedEvent {
     pub dest_amount: i128,
 }
 
-/// Emitted when an admin performs a clawback on an escrowed trade.
-/// The full trade amount is returned to the buyer; the trade transitions to Cancelled.
-#[contractevent(topics = ["ADMCLW"])]
+/// Emitted when the admin calls `set_clawback_enabled` to toggle the clawback
+/// feature gate on or off (Issue #277).
+///
+/// Only the admin can call `set_clawback_enabled`; this event lets downstream
+/// listeners track every toggle and reconstruct the enable/disable history
+/// without polling storage.
+#[contractevent(topics = ["CLWCHG"])]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AdminClawbackEvent {
-    pub trade_id: u64,
-    pub amount: i128,
+pub struct ClawbackEnabledChangedEvent {
+    pub enabled: bool,
     pub admin: Address,
     pub timestamp: u64,
+    pub schema_version: u32,
 }
+
+/// Emitted when a clawback is queued via the timelock (`queue_clawback`) with
+/// richer context than the generic `TimelockOperationQueued` event (Issue #277).
+///
+/// Provides trade-scoped fields — `trade_id`, `clawback_amount`, `destination`
+/// — so a backend consumer can link the queue event back to a specific trade
+/// without reading the full `QueuedOperation` payload separately.
+#[contractevent(topics = ["CLWQUE"])]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClawbackQueuedEvent {
+    pub operation_id: u64,
+    pub trade_id: u64,
+    pub clawback_amount: i128,
+    pub destination: Address,
+    pub queued_at: u64,
+    pub execute_after: u64,
+    pub admin: Address,
+    pub schema_version: u32,
+}
+
+/// Emitted when a queued clawback is cancelled via `cancel_queued_operation`
+/// with trade-scoped context (Issue #277).
+///
+/// Keeps the full cancel picture in one event: which operation was cancelled,
+/// which trade it targeted, and who cancelled it.
+#[contractevent(topics = ["CLWCAN"])]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClawbackCancelledEvent {
+    pub operation_id: u64,
+    pub trade_id: u64,
+    pub cancelled_at: u64,
+    pub admin: Address,
+    pub schema_version: u32,
+}
+
+/// Emitted when the admin calls `admin_clawback` (immediate, non-timelocked
+/// path) with the same field set as `ClawbackExecutedEvent` but a distinct
+/// topic so subscribers can filter by path (Issue #277).
+#[contractevent(topics = ["ADMEXE"])]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdminClawbackExecutedEvent {
+    pub trade_id: u64,
+    pub clawback_amount: i128,
+    pub remaining_amount: i128,
+    pub destination: Address,
+    pub admin: Address,
+    pub partial: bool,
+    pub schema_version: u32,
+}
+
+
 
 // ---------------------------------------------------------------------------
 // Contract error codes for admin clawback failures (Issue #97)
@@ -1616,6 +1741,67 @@ impl EscrowContract {
         trade_id
     }
 
+    /// Hard cap on the number of trades returned by a single `list_trades` call.
+    /// Keeps the per-call read footprint bounded regardless of caller input.
+    pub const MAX_TRADE_PAGE_LIMIT: u32 = 50;
+
+    /// Paginated trade-list read helper for indexers (#262).
+    ///
+    /// Ordering: trades are returned in ascending `trade_id` order, which is the
+    /// order in which they were created (ids are `(ledger_seq << 32) | counter`).
+    /// The index is derived from the existing `DataKey::Trade(id)` records and
+    /// the `DataKey::TotalTrades` counter — no existing storage is reordered or
+    /// rewritten.
+    ///
+    /// Cursor semantics: pass `start_after = 0` for the first page. The returned
+    /// `next_cursor` is the last `trade_id` of the page, or `0` when the page is
+    /// empty / the end of the list has been reached. Feed it back as
+    /// `start_after` to fetch the next page. `limit` is clamped to
+    /// `MAX_TRADE_PAGE_LIMIT`; a `limit` of `0` yields an empty page.
+    pub fn list_trades(env: Env, start_after: u64, limit: u32) -> TradePage {
+        let cap = if limit > Self::MAX_TRADE_PAGE_LIMIT {
+            Self::MAX_TRADE_PAGE_LIMIT
+        } else {
+            limit
+        };
+        let total: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::TotalTrades)
+            .unwrap_or(0);
+        let mut trades: Vec<Trade> = Vec::new(&env);
+        let mut cursor: u64 = 0;
+        let mut scanned: u64 = 0;
+        let mut id: u64 = start_after.saturating_add(1);
+        // Bound the scan so a sparse id space cannot make one call unbounded.
+        let max_scan: u64 = total.saturating_add(1);
+        while id <= total && trades.len() < cap && scanned < max_scan {
+            if let Some(trade) = env
+                .storage()
+                .persistent()
+                .get::<_, Trade>(&DataKey::Trade(id))
+            {
+                trades.push_back(trade);
+                cursor = id;
+            }
+            id = id.saturating_add(1);
+            scanned = scanned.saturating_add(1);
+        }
+        TradePage {
+            trades,
+            next_cursor: cursor,
+        }
+    }
+
+    /// Total number of trades ever created. Optional companion to
+    /// `list_trades` for indexers that want to size their pagination loop.
+    pub fn count_trades(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::TotalTrades)
+            .unwrap_or(0)
+    }
+
     /// Returns the persistent storage schema version of this contract instance.
     ///
     /// Instances initialized before schema versioning existed have no stored
@@ -1767,6 +1953,23 @@ impl EscrowContract {
             queued_at: now,
             execute_after,
             admin,
+        }
+        .publish(&env);
+
+        // Emit richer trade-scoped clawback queue event (Issue #277)
+        ClawbackQueuedEvent {
+            operation_id,
+            trade_id,
+            clawback_amount,
+            destination,
+            queued_at: now,
+            execute_after,
+            admin: env
+                .storage()
+                .instance()
+                .get(&DataKey::Admin)
+                .expect("Not initialized"),
+            schema_version: EVENT_SCHEMA_VERSION,
         }
         .publish(&env);
 
@@ -2018,6 +2221,22 @@ impl EscrowContract {
         }
         .publish(&env);
 
+        // For clawback operations, also emit the trade-scoped cancellation event (Issue #277)
+        if let TimelockOpPayload::Clawback(ref clawback_op) = queued_op.payload {
+            ClawbackCancelledEvent {
+                operation_id,
+                trade_id: clawback_op.trade_id,
+                cancelled_at: now,
+                admin: env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::Admin)
+                    .expect("Not initialized"),
+                schema_version: EVENT_SCHEMA_VERSION,
+            }
+            .publish(&env);
+        }
+
         Self::bump_instance_ttl(&env);
     }
 
@@ -2147,8 +2366,20 @@ impl EscrowContract {
             trade_id,
             clawback_amount,
             remaining_amount,
+            destination: destination.clone(),
+            admin: admin.clone(),
+            schema_version: EVENT_SCHEMA_VERSION,
+        }
+        .publish(&env);
+
+        // Also emit the admin-specific event for subscribers filtering by path (Issue #277)
+        AdminClawbackExecutedEvent {
+            trade_id,
+            clawback_amount,
+            remaining_amount,
             destination,
             admin,
+            partial: remaining_amount > 0,
             schema_version: EVENT_SCHEMA_VERSION,
         }
         .publish(&env);
@@ -2179,6 +2410,15 @@ impl EscrowContract {
         env.storage()
             .instance()
             .set(&DataKey::ClawbackEnabled, &enabled);
+
+        ClawbackEnabledChangedEvent {
+            enabled,
+            admin,
+            timestamp: env.ledger().timestamp(),
+            schema_version: EVENT_SCHEMA_VERSION,
+        }
+        .publish(&env);
+
         Self::bump_instance_ttl(&env);
     }
 
@@ -2586,21 +2826,7 @@ impl EscrowContract {
             Self::is_staged_release_enabled(env.clone()),
             "staged release feature is disabled"
         );
-        assert!(!tranches.is_empty(), "tranches must not be empty");
-        let mut sum: i128 = 0;
-        let mut release_tranches = Vec::new(&env);
-        for t_amt in tranches.iter() {
-            assert!(t_amt > 0, "tranche amount must be positive");
-            sum = sum.checked_add(t_amt).expect("tranche sum overflow");
-            release_tranches.push_back(ReleaseTranche {
-                amount: t_amt,
-                released: false,
-            });
-        }
-        assert!(
-            sum == amount,
-            "tranches must sum exactly to trade amount"
-        );
+        let release_tranches = validate_tranches(&env, &tranches, amount);
 
         let trade_id = Self::create_trade(
             env.clone(),
@@ -2987,6 +3213,14 @@ impl EscrowContract {
             dest_amount >= intent.dest_min,
             "Path payment: dest_amount below dest_min"
         );
+        // Issue #270 — a partial fill (or a zero-output path) must never be
+        // finalized into a Funded trade: the escrow would then be releasable
+        // for less than the agreed trade amount. Only an exact fill (or an
+        // overfill, which credits the buyer's surplus to the escrow) funds.
+        assert!(
+            dest_amount >= trade.amount,
+            "Path payment: partial fill cannot fund the trade"
+        );
 
         let now = env.ledger().timestamp();
         trade.amount = dest_amount;
@@ -3264,8 +3498,18 @@ impl EscrowContract {
         let policy = Self::get_extension_policy(env.clone());
         let used = Self::extension_count(&env, trade_id);
 
+        // Effective caps: the per-trade policy can never exceed the hard global
+        // maximum, so no sequence of policy changes can widen the window past
+        // `EXTENSION_POLICY_CEILING_*` (#268).
+        let effective_max_extensions = policy
+            .max_extensions
+            .min(EXTENSION_POLICY_CEILING_COUNT);
+        let effective_max_total_extension_secs = policy
+            .max_total_extension_secs
+            .min(EXTENSION_POLICY_CEILING_SECS);
+
         assert!(
-            used < policy.max_extensions,
+            used < effective_max_extensions,
             "Trade has exhausted its deadline extension allowance"
         );
 
@@ -3274,7 +3518,7 @@ impl EscrowContract {
         let original_deadline = Self::original_deadline(&env, trade_id).unwrap_or(old_deadline);
         let extended_by = new_deadline.saturating_sub(original_deadline);
         assert!(
-            extended_by <= policy.max_total_extension_secs,
+            extended_by <= effective_max_total_extension_secs,
             "New deadline exceeds the maximum total extension for this trade"
         );
 
@@ -3306,11 +3550,10 @@ impl EscrowContract {
         DeadlineExtensionBudgetEvent {
             trade_id,
             extensions_used,
-            extensions_remaining: policy.max_extensions - extensions_used,
+            extensions_remaining: effective_max_extensions - extensions_used,
             original_deadline,
             extended_by_secs: extended_by,
-            extension_secs_remaining: policy
-                .max_total_extension_secs
+            extension_secs_remaining: effective_max_total_extension_secs
                 .saturating_sub(extended_by),
             schema_version: EVENT_SCHEMA_VERSION,
         }
@@ -3534,7 +3777,10 @@ impl EscrowContract {
             let mut current_tranche = tranches.get(idx).unwrap();
             let tranche_amount = current_tranche.amount;
             let fee_amount = checked_fee_amount(tranche_amount, fee_bps);
-            let seller_amount = tranche_amount - fee_amount;
+            // Dust (floored remainder) is routed to the seller — see
+            // `split_with_dust_to_seller` (#267).
+            let dust = tranche_amount - (tranche_amount - fee_amount) - fee_amount;
+            let seller_amount = tranche_amount - fee_amount + dust;
             assert!(
                 seller_amount + fee_amount == tranche_amount,
                 "release_funds: cNGN conservation invariant violated"
@@ -3849,18 +4095,22 @@ impl EscrowContract {
         // seller_loss = total * loss_bps * seller_loss_bps / (10_000 * 10_000)
         let seller_loss_amount = checked_loss_amount(total, loss_bps, trade.seller_loss_bps);
 
-        // Calculate raw payouts
+        // Calculate raw payouts. Dust (the floored remainder) is routed to the
+        // seller deterministically — see `split_with_dust_to_seller` (#267).
         let seller_raw = total - seller_loss_amount;
         let buyer_refund = total - seller_raw;
 
         // Deduct platform fee from seller's portion only
         let fee = checked_fee_amount(seller_raw, fee_bps);
         let seller_net = seller_raw - fee;
+        let dust = total - seller_net - buyer_refund - fee;
+        let seller_net = seller_net + dust;
 
         // Invariants: all payouts non-negative and sum to total cNGN escrowed
         assert!(seller_net >= 0, "seller_net must be non-negative");
         assert!(buyer_refund >= 0, "buyer_refund must be non-negative");
         assert!(fee >= 0, "fee must be non-negative");
+        assert!(dust >= 0, "dust must be non-negative");
         assert!(
             seller_net + buyer_refund + fee == total,
             "resolve_dispute: cNGN conservation invariant violated"

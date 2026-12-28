@@ -30,3 +30,19 @@ export const createTradeTemplateSchema = z
 export const templateIdParamSchema = z.object({
   templateId: z.coerce.number().int().positive(),
 });
+
+export const MAX_BULK_TRADE_TEMPLATES = 100;
+
+export const bulkCreateTradeTemplatesSchema = z
+  .object({
+    templates: z
+      .array(createTradeTemplateSchema)
+      .min(1, "At least one template is required")
+      .max(
+        MAX_BULK_TRADE_TEMPLATES,
+        `A batch may contain at most ${MAX_BULK_TRADE_TEMPLATES} templates`,
+      ),
+  })
+  .strict();
+
+export type BulkCreateTradeTemplatesInput = z.infer<typeof bulkCreateTradeTemplatesSchema>;
