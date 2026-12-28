@@ -12,11 +12,16 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 import { useFeatureFlags } from "@/hooks/useFeatureFlags";
-import type { FeatureFlags, FlagName } from "@/lib/featureFlags";
+import type { FeatureFlags, FlagName, FlagSources } from "@/lib/featureFlags";
 
 interface FlagContextValue extends FeatureFlags {
   isLoading: boolean;
+  sources: FlagSources;
   isFeatureEnabled: (flag: FlagName) => boolean;
+  isFeatureEnabledForUser: (
+    flag: FlagName,
+    userKey?: string | null,
+  ) => boolean;
   refresh: () => void;
 }
 

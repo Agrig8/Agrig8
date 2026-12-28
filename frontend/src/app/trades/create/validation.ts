@@ -12,19 +12,65 @@
  */
 import { z } from "zod";
 import { StrKey } from "@stellar/stellar-sdk";
-import {
-  LOSS_BPS_MAX,
-  LOSS_BPS_MIN,
-  LOSS_BPS_SUM,
-} from "@/lib/domain-schemas/trade";
+import { CURRENCY_INPUT_CONFIG, parseCurrencyInput } from "@/lib/currencies";
 
-// ---------------------------------------------------------------------------
-// Deadline-extension caps (docs/deadline-extension-caps.md)
-// ---------------------------------------------------------------------------
-export const DEADLINE_MAX_EXTENSIONS = 12;
-export const DEADLINE_MAX_TOTAL_DAYS = 365;
-export const DELIVERY_DAYS_MIN = 1;
-export const DELIVERY_DAYS_MAX = 90;
+function hasValidPricePrecision(value: string, currency: string): boolean {
+  const config =
+    currency === "cNGN"
+      ? CURRENCY_INPUT_CONFIG.cNGN
+      : currency === "NGN"
+        ? CURRENCY_INPUT_CONFIG.NGN
+        : null;
+  if (!config) return true;
+  const parsed = parseCurrencyInput(value, {
+    locale: config.locale,
+    maxDecimals: config.decimals,
+    allowFraction: config.decimals > 0,
+  });
+  return Boolean(
+    parsed &&
+      !parsed.fractionNotAllowed &&
+      !parsed.tooManyFractionDigits &&
+      !parsed.clampedInteger,
+  );
+}
+
+export const step1Schema = z.object({
+  commodity: z.string().min(1, "Select a commodity"),
+  quantity: z.string().refine(
+    (val) => {
+      const n = parseFloat(val);
+      return !isNaN(n) && n > 0;
+    },
+    { message: "Quantity must be greater than 0" }
+  ),
+  unit: z.string().min(1, "Select a unit"),
+  pricePerUnit: z.string().refine(
+    (val) => {
+      const n = parseFloat(val);
+      return !isNaN(n) && n > 0;
+    },
+    { message: "Price must be greater than 0" }
+  ),
+  currency: z.string().min(1),
+  sellerAddress: z.string().refine(
+    (val) => val !== "" && StrKey.isValidEd25519PublicKey(val.trim()),
+    { message: "Invalid Stellar public key" }
+  ),
+  buyerAddress: z.string().refine(
+    (val) => val !== "" && StrKey.isValidEd25519PublicKey(val.trim()),
+    { message: "Invalid Stellar public key" }
+  ),
+}).refine(
+  (data) => data.sellerAddress.trim() !== data.buyerAddress.trim(),
+  { message: "Buyer and seller addresses must be different", path: ["buyerAddress"] }
+).refine(
+  (data) => hasValidPricePrecision(data.pricePerUnit, data.currency),
+  {
+    message: "Price precision is not valid for the selected currency",
+    path: ["pricePerUnit"],
+  },
+);
 
 // ---------------------------------------------------------------------------
 // Step 1 — trade details

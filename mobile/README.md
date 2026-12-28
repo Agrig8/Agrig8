@@ -92,6 +92,8 @@ Copy the example env file:
 cp .env.example .env.local
 ```
 
+See the [Environment variables](#environment-variables) section below for the full variable reference.
+
 Configure for your environment:
 
 - `EXPO_PUBLIC_API_URL` – backend API endpoint (default: http://localhost:4000)
@@ -195,3 +197,45 @@ This mobile client integrates with the Amana backend API described in the monore
 - The mobile app uses the same backend authentication and trade services as the web application.
 - Payloads are optimized for low-bandwidth mobile environments.
 - Secure token storage prevents credentials from being logged or exposed.
+
+## Environment variables
+
+The app validates `EXPO_PUBLIC_*` variables at startup via
+[`src/config/env.ts`](src/config/env.ts). Variables are inlined at build time
+by the Expo bundler, so a missing value cannot be patched at runtime — the
+issue surfaces the moment the binary starts.
+
+**Validation behaviour:** `validateMobileEnv()` is called once near the top of
+`App.tsx` before the first render. It **never throws** — a boot-time throw
+shows the React Native red-screen, which is worse than a visible console
+warning. Missing required variables are logged to `console.error` with an
+actionable list of exactly which variables to set, then the app continues with
+degraded functionality. All test coverage lives in
+[`src/config/__tests__/env.test.ts`](src/config/__tests__/env.test.ts).
+
+### Variable reference
+
+| Variable | Purpose | Accepted values | Failure mode when unset / invalid |
+|---|---|---|---|
+| `EXPO_PUBLIC_API_URL` | Backend API base URL — all API calls use this as the root | Any valid URL, e.g. `http://localhost:4000` | **Hard error (required):** `validateMobileEnv()` logs a `console.error` report and returns `false`. Every API call fails. App starts but is non-functional. |
+| `EXPO_PUBLIC_API_VERSION_PREFIX` | Version prefix prepended to consumer-facing API paths | `/api/v1` (default) or empty string to use legacy aliases | **Graceful fallback:** defaults to `/api/v1` when unset or empty. Admin and health endpoints are never versioned and are unaffected. Setting this to empty is deprecated and triggers legacy-alias routing. |
+| `EXPO_PUBLIC_ANALYTICS_ENABLED` | Enable/disable analytics event tracking | `true` / `false` | **Disabled with warning:** analytics is silently disabled; no crash, no data loss. |
+| `EXPO_PUBLIC_STELLAR_NETWORK` | Stellar network for wallet and contract operations | `testnet` or `public` | **Hard error (required):** `validateMobileEnv()` logs a `console.error` report and returns `false`. All wallet operations (deposit, release, dispute) fail. App starts but cannot interact with the chain. |
+| `EXPO_PUBLIC_PUSH_PROVIDER` | Push notification transport | `expo` or `firebase` | **Disabled with warning:** push notifications are skipped; no crash. The app functions normally for all non-notification flows. |
+| `EXPO_PUBLIC_CRASH_REPORTING_ENABLED` | Enable crash/error reporting | `true` / `false` | **Disabled with warning:** crash reporting stays off. Defaults to `false`, so leaving it unset is the safe default. |
+| `EXPO_PUBLIC_CRASH_REPORT_URL` | Endpoint for crash report uploads | Any valid URL | **Disabled with warning:** crash reporting is disabled when this is unset or empty, even if `EXPO_PUBLIC_CRASH_REPORTING_ENABLED=true`. A bad URL must not crash startup — the reporter catches transport errors and logs them. |
+| `EXPO_PUBLIC_UPDATE_CHECK_URL` | URL of the JSON update-check manifest | Any valid URL | **Disabled with warning:** in-app update prompts are skipped when unset or empty. The app continues to function on its installed version. |
+
+### Fatal vs. graceful failures at a glance
+
+| Failure type | Variables | Observed behaviour |
+|---|---|---|
+| **Fatal (required, missing)** | `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_STELLAR_NETWORK` | `console.error` with actionable report; `validateMobileEnv()` returns `false`; app starts but is non-functional |
+| **Graceful (optional, defaulted)** | `EXPO_PUBLIC_API_VERSION_PREFIX` | Falls back to `/api/v1`; no warning |
+| **Graceful (optional, disabled)** | `EXPO_PUBLIC_ANALYTICS_ENABLED`, `EXPO_PUBLIC_PUSH_PROVIDER`, `EXPO_PUBLIC_CRASH_REPORTING_ENABLED`, `EXPO_PUBLIC_CRASH_REPORT_URL`, `EXPO_PUBLIC_UPDATE_CHECK_URL` | Feature disabled silently; app continues normally |
+
+> **Note:** a bad `EXPO_PUBLIC_API_URL` (present but malformed) does **not**
+> crash startup. `validateMobileEnv()` only checks for missing or empty values
+> at startup; URL format validation happens at the point of the first API call,
+> where the network layer returns an error that the app surfaces to the user
+> gracefully.

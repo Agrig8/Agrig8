@@ -20,6 +20,11 @@ interface VirtualizedListProps<T> {
   isEmpty?: boolean;
   /** Empty state render. */
   emptyState?: React.ReactNode;
+  /**
+   * Called when the user scrolls to the end of the list (within ~200px).
+   * Use this to trigger the next cursor-page fetch.
+   */
+  onScrollEnd?: () => void;
 }
 
 /**
@@ -49,6 +54,7 @@ export function VirtualizedList<T>({
   className,
   isEmpty = false,
   emptyState,
+  onScrollEnd,
 }: VirtualizedListProps<T>) {
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -64,6 +70,16 @@ export function VirtualizedList<T>({
     virtualizer.getVirtualItems().length > 0
       ? virtualizer.getVirtualItems()
       : items.map((_, index) => ({ index, start: index * rowHeight, size: rowHeight }));
+
+  // Scroll-end detection for cursor-pagination incremental loading
+  const handleScroll = onScrollEnd
+    ? (e: React.UIEvent<HTMLDivElement>) => {
+        const el = e.currentTarget;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 200) {
+          onScrollEnd();
+        }
+      }
+    : undefined;
 
   if (isEmpty) {
     return (
@@ -85,6 +101,7 @@ export function VirtualizedList<T>({
       role="list"
       aria-label="Virtualized list"
       tabIndex={0}
+      onScroll={handleScroll}
     >
       <div
         style={{
