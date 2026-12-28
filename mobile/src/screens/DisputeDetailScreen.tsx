@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { ScrollView, Text, StyleSheet, Pressable } from 'react-native';
 import type { StackScreenProps } from '@react-navigation/stack';
 import type { RootStackParamList } from '../types/navigation';
 
@@ -6,8 +6,8 @@ type Props = StackScreenProps<RootStackParamList, 'DisputeDetail'>;
 
 export default function DisputeDetailScreen({ navigation, route }: Props) {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Dispute</Text>
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.title} accessibilityRole="header">Dispute</Text>
       <Text style={styles.label}>Dispute ID</Text>
       <Text selectable style={styles.id}>{route.params.id}</Text>
       <Text style={styles.description}>
@@ -15,18 +15,19 @@ export default function DisputeDetailScreen({ navigation, route }: Props) {
       </Text>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Go back"
         onPress={() => navigation.goBack()}
         style={styles.button}
       >
         <Text style={styles.buttonText}>Go back</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
     backgroundColor: '#fff',
@@ -55,6 +56,8 @@ const styles = StyleSheet.create({
   },
   button: {
     alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
     marginTop: 24,
     borderRadius: 8,
     backgroundColor: '#2d6a2d',

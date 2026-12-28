@@ -12,6 +12,11 @@
  * This module is imported by:
  *   - backend/scripts/detect-orphaned-evidence.ts (CLI entry point)
  *   - backend/src/__tests__/detect-orphaned-evidence.test.ts (unit tests)
+ *
+ * Audit status (issue #281): KEPT. This file has non-test importers, so it is
+ * not a dead stub. It is intentionally left in `backend/src/utils/` rather
+ * than moved to `backend/src/lib/` to avoid churn in the CLI script and test
+ * imports; it is listed as a kept file in the utils inventory table.
  */
 
 import type { PrismaClient } from "@prisma/client";

@@ -88,10 +88,14 @@ export function AdminErrorBanner({
       ]}
     >
       <View style={styles.headerRow}>
-        <Text style={[styles.icon, { color: sev.text }]}>{sev.icon}</Text>
-        <Text style={[styles.title, { color: sev.text }]} numberOfLines={2}>
-          {view.title}
+        <Text
+          style={[styles.icon, { color: sev.text }]}
+          importantForAccessibility="no"
+          accessibilityElementsHidden
+        >
+          {sev.icon}
         </Text>
+        <Text style={[styles.title, { color: sev.text }]}>{view.title}</Text>
       </View>
 
       <Text style={[styles.message, { color: sev.text }]}>{view.message}</Text>
@@ -120,7 +124,7 @@ export function AdminErrorBanner({
             onPress={ctaOnPress}
             style={[
               styles.primaryButton,
-              { borderColor: sev.border, backgroundColor: sev.border },
+              { borderColor: sev.text, backgroundColor: sev.text },
             ]}
           >
             <Text style={styles.primaryButtonText}>{ctaText}</Text>
@@ -206,7 +210,7 @@ const styles = StyleSheet.create({
   icon: { fontSize: 20, fontWeight: '700' },
   title: { fontSize: 16, fontWeight: '700', flex: 1 },
   message: { fontSize: 14, lineHeight: 20 },
-  meta: { fontSize: 12, opacity: 0.85 },
+  meta: { fontSize: 12 },
   requestId: { fontFamily: 'Courier', fontWeight: '600' },
   actionsRow: {
     flexDirection: 'row',
@@ -215,12 +219,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   primaryButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 8,
   },
   primaryButtonText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   secondaryButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 8,

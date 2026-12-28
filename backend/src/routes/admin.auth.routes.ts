@@ -10,6 +10,11 @@ import { RATE_LIMIT_CONFIG } from "../config/rateLimit";
 import { runtimeEnvValue } from "../config/env";
 import { prisma } from "../lib/db";
 import { csrfToken } from "../middleware/csrf.middleware";
+import { requireAdminScope } from "../middleware/adminActionScope.middleware";
+import { adminFeatureGate } from "../middleware/adminFeatureGate.middleware";
+import { requireAdminReason } from "../lib/adminReason";
+import { adminAuditService } from "../services/adminAudit.service";
+import { keyRotationService } from "../services/keyRotation.service";
 
 function toIso(seconds: number | undefined): string | null {
   return typeof seconds === "number"
@@ -211,6 +216,182 @@ export function createAdminAuthRouter(): Router {
       } catch (error) {
         console.error("REVOKE ALL HANDLER ERROR:", error);
         res.status(500).json({ error: "Failed to revoke sessions" });
+      }
+    },
+  );
+
+  /**
+   * Issue #304: start (or resume) a PII encryption key rotation. The new key
+   * version is created in the secret store and stored ciphertexts are
+   * re-encrypted in bounded batches; the old version is only retired once no
+   * ciphertext references it.
+   */
+  router.post(
+    "/api/admin/privacy/pii-keys/rotate",
+    authMiddleware,
+    adminMiddleware,
+    requireAdminScope("write"),
+    adminFeatureGate("piiKeyRotation"),
+    adminRateLimit,
+    requireAdminReason,
+    async (req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        const reason = String(req.body.reason).trim();
+        const batchSize =
+          typeof req.body?.batchSize === "number" && Number.isFinite(req.body.batchSize)
+            ? Math.max(1, Math.min(1000, Math.floor(req.body.batchSize)))
+            : undefined;
+
+        const result = await keyRotationService.startRotation({
+          actor: req.user!.walletAddress,
+          reason,
+          batchSize,
+        });
+
+        await adminAuditService.record({
+          action: "PII_KEY_ROTATION_START",
+          actorAddress: req.user!.walletAddress,
+          targetReference: result.rotationId,
+          scope: "write",
+          reason,
+          metadata: {
+            fromVersion: result.fromVersion,
+            toVersion: result.toVersion,
+            status: result.status,
+          },
+        });
+
+        res.status(202).json(result);
+      } catch (error) {
+        console.error("PII KEY ROTATION START ERROR:", error);
+        res.status(500).json({ error: "Failed to start PII key rotation" });
+      }
+    },
+  );
+
+  /** Issue #304: advance an in-flight rotation by one bounded batch. */
+  router.post(
+    "/api/admin/privacy/pii-keys/rotate/:rotationId/step",
+    authMiddleware,
+    adminMiddleware,
+    requireAdminScope("write"),
+    adminFeatureGate("piiKeyRotation"),
+    adminRateLimit,
+    requireAdminReason,
+    async (req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        const reason = String(req.body.reason).trim();
+        const rotationId = req.params.rotationId;
+        if (!rotationId) {
+          res.status(400).json({ error: "Bad Request: missing rotationId" });
+          return;
+        }
+
+        const result = await keyRotationService.stepRotation({
+          rotationId,
+          actor: req.user!.walletAddress,
+          reason,
+        });
+
+        await adminAuditService.record({
+          action: "PII_KEY_ROTATION_STEP",
+          actorAddress: req.user!.walletAddress,
+          targetReference: rotationId,
+          scope: "write",
+          reason,
+          metadata: {
+            processed: result.processed,
+            remaining: result.remaining,
+            status: result.status,
+          },
+        });
+
+        res.status(200).json(result);
+      } catch (error) {
+        console.error("PII KEY ROTATION STEP ERROR:", error);
+        res.status(500).json({ error: "Failed to advance PII key rotation" });
+      }
+    },
+  );
+
+  /** Issue #304: inspect rotation progress. */
+  router.get(
+    "/api/admin/privacy/pii-keys/rotate/:rotationId",
+    authMiddleware,
+    adminMiddleware,
+    requireAdminScope("read"),
+    adminFeatureGate("piiKeyRotation"),
+    adminRateLimit,
+    async (req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        const rotationId = req.params.rotationId;
+        if (!rotationId) {
+          res.status(400).json({ error: "Bad Request: missing rotationId" });
+          return;
+        }
+        const status = await keyRotationService.getRotationStatus(rotationId);
+        if (!status) {
+          res.status(404).json({ error: "Rotation not found" });
+          return;
+        }
+        res.status(200).json(status);
+      } catch (error) {
+        console.error("PII KEY ROTATION STATUS ERROR:", error);
+        res.status(500).json({ error: "Failed to read PII key rotation status" });
+      }
+    },
+  );
+
+  /**
+   * Issue #304: retire the previous key version. Refuses while any stored
+   * ciphertext still references it.
+   */
+  router.post(
+    "/api/admin/privacy/pii-keys/rotate/:rotationId/retire",
+    authMiddleware,
+    adminMiddleware,
+    requireAdminScope("write"),
+    adminFeatureGate("piiKeyRotation"),
+    adminRateLimit,
+    requireAdminReason,
+    async (req: AuthRequest, res: Response): Promise<void> => {
+      try {
+        const reason = String(req.body.reason).trim();
+        const rotationId = req.params.rotationId;
+        if (!rotationId) {
+          res.status(400).json({ error: "Bad Request: missing rotationId" });
+          return;
+        }
+
+        const result = await keyRotationService.retireOldVersion({
+          rotationId,
+          actor: req.user!.walletAddress,
+          reason,
+        });
+
+        await adminAuditService.record({
+          action: "PII_KEY_ROTATION_RETIRE",
+          actorAddress: req.user!.walletAddress,
+          targetReference: rotationId,
+          scope: "write",
+          reason,
+          metadata: {
+            retiredVersion: result.retiredVersion,
+            status: result.status,
+          },
+        });
+
+        res.status(200).json(result);
+      } catch (error) {
+        if (error instanceof keyRotationService.RetirementBlockedError) {
+          res.status(409).json({
+            error: "Old key version is still referenced by stored ciphertext",
+            remaining: error.remaining,
+          });
+          return;
+        }
+        console.error("PII KEY ROTATION RETIRE ERROR:", error);
+        res.status(500).json({ error: "Failed to retire PII key version" });
       }
     },
   );
