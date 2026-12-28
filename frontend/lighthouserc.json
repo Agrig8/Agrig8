@@ -18,8 +18,8 @@
     "assert": {
       "assertions": {
         "cumulative-layout-shift": ["error", { "maxNumericValue": 0.02 }],
-        "largest-contentful-paint": ["warn", { "maxNumericValue": 3000 }],
-        "total-blocking-time": ["warn", { "maxNumericValue": 400 }]
+        "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
+        "total-blocking-time": ["error", { "maxNumericValue": 300 }]
       }
     },
     "upload": {

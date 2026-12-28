@@ -70,7 +70,11 @@ const defaults: FormData = {
 
 function StepIndicator({ current, total }: { current: number; total: number }) {
   return (
-    <View style={siStyles.container}>
+    <View
+      style={siStyles.container}
+      accessible
+      accessibilityLabel={`Step ${current + 1} of ${total}`}
+    >
       {Array.from({ length: total }, (_, i) => (
         <View key={i} style={siStyles.row}>
           <View style={[siStyles.dot, i < current && siStyles.dotDone, i === current && siStyles.dotActive]}>
@@ -105,7 +109,11 @@ const siStyles = StyleSheet.create({
 
 function FieldError({ msg }: { msg?: string }) {
   if (!msg) return null;
-  return <Text style={stepStyles.fieldError}>{msg}</Text>;
+  return (
+    <Text style={stepStyles.fieldError} accessibilityLiveRegion="polite">
+      {msg}
+    </Text>
+  );
 }
 
 function Step1Details({
@@ -117,6 +125,7 @@ function Step1Details({
   update: (p: Partial<FormData>) => void;
   onNext: () => void;
 }) {
+  const { isLargeText } = useResponsiveLayout();
   const [touched, setTouched] = useState(false);
   const qty = parseFloat(data.quantity);
   const price = parseFloat(data.pricePerUnit);
@@ -136,16 +145,23 @@ function Step1Details({
 
   return (
     <View style={stepStyles.container}>
-      <Text style={styles.sectionTitle}>Step 1: Details</Text>
+      <Text style={styles.sectionTitle} accessibilityRole="header">Step 1: Details</Text>
 
       <View style={stepStyles.field}>
         <Text style={stepStyles.label}>Commodity</Text>
-        <View style={stepStyles.optionsRow}>
+        <View
+          style={stepStyles.optionsRow}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Commodity"
+        >
           {COMMODITIES.map((c) => (
             <TouchableOpacity
               key={c}
               style={[stepStyles.chip, data.commodity === c && stepStyles.chipActive]}
               onPress={() => update({ commodity: c })}
+              accessibilityRole="radio"
+              accessibilityLabel={c}
+              accessibilityState={{ checked: data.commodity === c }}
             >
               <Text style={[stepStyles.chipText, data.commodity === c && stepStyles.chipTextActive]}>{c}</Text>
             </TouchableOpacity>
@@ -154,11 +170,12 @@ function Step1Details({
         <FieldError msg={errors.commodity} />
       </View>
 
-      <View style={stepStyles.row}>
-        <View style={[stepStyles.field, { flex: 2 }]}>
+      <View style={isLargeText ? stepStyles.stacked : stepStyles.row}>
+        <View style={[stepStyles.field, !isLargeText && { flex: 2 }]}>
           <Text style={stepStyles.label}>Quantity</Text>
           <TextInput
             ref={qtyRef}
+            accessibilityLabel="Quantity"
             style={[stepStyles.input, errors.quantity ? stepStyles.inputError : null]}
             keyboardType="numeric"
             returnKeyType="next"
@@ -170,14 +187,17 @@ function Step1Details({
           />
           <FieldError msg={errors.quantity} />
         </View>
-        <View style={[stepStyles.field, { flex: 1 }]}>
+        <View style={[stepStyles.field, !isLargeText && { flex: 1 }]}>
           <Text style={stepStyles.label}>Unit</Text>
-          <View style={stepStyles.picker}>
+          <View style={stepStyles.picker} accessibilityRole="radiogroup" accessibilityLabel="Unit">
             {UNITS.map((u) => (
               <TouchableOpacity
                 key={u}
                 style={[stepStyles.chipSmall, data.unit === u && stepStyles.chipActive]}
                 onPress={() => update({ unit: u })}
+                accessibilityRole="radio"
+                accessibilityLabel={u}
+                accessibilityState={{ checked: data.unit === u }}
               >
                 <Text style={[stepStyles.chipTextSmall, data.unit === u && stepStyles.chipTextActive]}>{u}</Text>
               </TouchableOpacity>
@@ -190,6 +210,7 @@ function Step1Details({
         <Text style={stepStyles.label}>Price per unit (NGN)</Text>
         <TextInput
           ref={priceRef}
+          accessibilityLabel="Price per unit in NGN"
           style={[stepStyles.input, errors.pricePerUnit ? stepStyles.inputError : null]}
           keyboardType="numeric"
           returnKeyType="next"
@@ -211,6 +232,7 @@ function Step1Details({
         <Text style={stepStyles.label}>Seller Stellar Address</Text>
         <TextInput
           ref={sellerRef}
+          accessibilityLabel="Seller Stellar address"
           style={[stepStyles.input, errors.sellerAddress ? stepStyles.inputError : null]}
           autoCapitalize="none"
           autoCorrect={false}
@@ -224,7 +246,12 @@ function Step1Details({
         <FieldError msg={errors.sellerAddress} />
       </View>
 
-      <TouchableOpacity style={stepStyles.btn} onPress={handleNext}>
+      <TouchableOpacity
+        style={stepStyles.btn}
+        onPress={handleNext}
+        accessibilityRole="button"
+        accessibilityLabel="Continue"
+      >
         <Text style={stepStyles.btnText}>Continue</Text>
       </TouchableOpacity>
     </View>
@@ -253,13 +280,15 @@ function Step2Negotiation({
 
   return (
     <View style={stepStyles.container}>
-      <Text style={styles.sectionTitle}>Step 2: Negotiation</Text>
+      <Text style={styles.sectionTitle} accessibilityRole="header">Step 2: Negotiation</Text>
 
       <View style={stepStyles.field}>
         <Text style={stepStyles.label}>Loss Ratio: Buyer {data.buyerRatio}% / Seller {data.sellerRatio}%</Text>
         <View style={stepStyles.ratioRow}>
           <TouchableOpacity
             style={stepStyles.ratioBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Lower the buyer's share of losses by 10%"
             onPress={() => {
               if (data.buyerRatio > 0) {
                 const newBuyer = Math.max(0, data.buyerRatio - 10);
@@ -269,9 +298,15 @@ function Step2Negotiation({
           >
             <Text style={stepStyles.ratioBtnText}>−10%</Text>
           </TouchableOpacity>
-          <Text style={stepStyles.ratioValue}>{data.buyerRatio} / {data.sellerRatio}</Text>
+          <Text
+            style={stepStyles.ratioValue}
+            accessibilityLabel={`Buyer ${data.buyerRatio}%, seller ${data.sellerRatio}%`}
+            accessibilityLiveRegion="polite"
+          >{data.buyerRatio} / {data.sellerRatio}</Text>
           <TouchableOpacity
             style={stepStyles.ratioBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Raise the buyer's share of losses by 10%"
             onPress={() => {
               if (data.buyerRatio < 100) {
                 const newBuyer = Math.min(100, data.buyerRatio + 10);
@@ -289,6 +324,7 @@ function Step2Negotiation({
         <Text style={stepStyles.label}>Delivery Window (days, 1–90)</Text>
         <TextInput
           ref={deliveryRef}
+          accessibilityLabel="Delivery window in days, 1 to 90"
           style={[stepStyles.input, errors.deliveryDays ? stepStyles.inputError : null]}
           keyboardType="numeric"
           returnKeyType="done"
@@ -307,10 +343,20 @@ function Step2Negotiation({
       </View>
 
       <View style={stepStyles.btnRow}>
-        <TouchableOpacity style={stepStyles.btnSecondary} onPress={onBack}>
+        <TouchableOpacity
+          style={stepStyles.btnSecondary}
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Back to details"
+        >
           <Text style={stepStyles.btnSecondaryText}>Back</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={stepStyles.btn} onPress={handleNext}>
+        <TouchableOpacity
+          style={stepStyles.btn}
+          onPress={handleNext}
+          accessibilityRole="button"
+          accessibilityLabel="Review"
+        >
           <Text style={stepStyles.btnText}>Review</Text>
         </TouchableOpacity>
       </View>
@@ -335,7 +381,7 @@ function Step3Review({
 
   return (
     <View style={stepStyles.container}>
-      <Text style={styles.sectionTitle}>Step 3: Review & Submit</Text>
+      <Text style={styles.sectionTitle} accessibilityRole="header">Step 3: Review & Submit</Text>
 
       <View style={stepStyles.reviewCard}>
         <ReviewRow label="Commodity" value={data.commodity} />
@@ -353,13 +399,23 @@ function Step3Review({
       </View>
 
       <View style={stepStyles.btnRow}>
-        <TouchableOpacity style={stepStyles.btnSecondary} onPress={onBack} disabled={submitting}>
+        <TouchableOpacity
+          style={stepStyles.btnSecondary}
+          onPress={onBack}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Back to negotiation"
+          accessibilityState={{ disabled: submitting }}
+        >
           <Text style={stepStyles.btnSecondaryText}>Back</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[stepStyles.btn, stepStyles.btnSubmit, submitting && stepStyles.btnDisabled]}
           onPress={onSubmit}
           disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel="Create trade"
+          accessibilityState={{ disabled: submitting, busy: submitting }}
         >
           {submitting ? (
             <ActivityIndicator color="#fff" />
@@ -496,13 +552,18 @@ export default function CreateTradeScreen({ navigation }: Props) {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => {
-          if (step > 0) setStep(step - 1);
-          else navigation.goBack();
-        }}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => {
+            if (step > 0) setStep(step - 1);
+            else navigation.goBack();
+          }}
+        >
           <Text style={styles.backBtnText}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Create Trade</Text>
+        <Text style={styles.headerTitle} accessibilityRole="header">Create Trade</Text>
         <View style={{ width: 60 }} />
       </View>
 
@@ -547,6 +608,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e0e8e0',
   },
+  backBtn: { minWidth: 60, minHeight: 44, justifyContent: 'center' },
   backBtnText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500' },
   headerTitle: { fontSize: 18, fontWeight: '700', color: '#1a3a1a' },
   content: { padding: 16, gap: 8 },
@@ -576,8 +638,11 @@ const stepStyles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   row: { flexDirection: 'row', gap: 12 },
+  stacked: { gap: 16 },
   optionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 20,
@@ -589,6 +654,8 @@ const stepStyles = StyleSheet.create({
   chipText: { fontSize: 13, color: '#555' },
   chipTextActive: { color: '#fff', fontWeight: '600' },
   chipSmall: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 14,
@@ -613,11 +680,14 @@ const stepStyles = StyleSheet.create({
   totalValue: { fontSize: 14, fontWeight: '700', color: '#2d6a2d' },
   ratioRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 16,
   },
   ratioBtn: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 10,
     backgroundColor: '#e0e8e0',
@@ -669,7 +739,7 @@ const stepStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f0f0f0',
   },
-  reviewLabel: { fontSize: 13, color: '#888', flex: 1 },
+  reviewLabel: { fontSize: 13, color: '#555', flex: 1 },
   reviewValue: { fontSize: 13, color: '#1a3a1a', flex: 1.5, textAlign: 'right', fontWeight: '500' },
   mono: { fontFamily: 'monospace', fontSize: 11 },
 });

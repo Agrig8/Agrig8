@@ -129,3 +129,78 @@ describe("receiptFilename", () => {
     expect(receiptFilename(receipt, "json")).toBe("trade-receipt-a_b_c.json");
   });
 });
+
+describe("deterministic serialization", () => {
+  const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+  it("produces byte-identical canonical JSON for identical fixtures", async () => {
+    const a = await buildTradeReceipt(trade, FIXED_DATE);
+    const b = await buildTradeReceipt({ ...trade }, new Date(FIXED_DATE.getTime()));
+
+    const serializedA = canonicalJson(a);
+    const serializedB = canonicalJson(b);
+
+    expect(serializedA).toBe(serializedB);
+    expect(new TextEncoder().encode(serializedA)).toEqual(
+      new TextEncoder().encode(serializedB),
+    );
+  });
+
+  it("produces byte-identical rendered text for identical fixtures", async () => {
+    const a = await buildTradeReceipt(trade, FIXED_DATE);
+    const b = await buildTradeReceipt({ ...trade }, new Date(FIXED_DATE.getTime()));
+
+    expect(renderTradeReceiptText(a)).toBe(renderTradeReceiptText(b));
+  });
+
+  it("keeps a stable key order in the serialized receipt", async () => {
+    const receipt = await buildTradeReceipt(trade, FIXED_DATE);
+    const parsed = JSON.parse(canonicalJson(receipt)) as Record<string, unknown>;
+
+    expect(Object.keys(parsed)).toEqual([...Object.keys(parsed)].sort());
+    expect(Object.keys(parsed.trade as Record<string, unknown>)).toEqual([
+      "amountCngn",
+      "buyerAddress",
+      "createdAt",
+      "sellerAddress",
+      "status",
+      "tradeId",
+      "updatedAt",
+    ]);
+  });
+
+  it("emits ISO-8601 UTC timestamps only", async () => {
+    const receipt = await buildTradeReceipt(trade, FIXED_DATE);
+    const serialized = canonicalJson(receipt);
+
+    expect(receipt.generatedAt).toMatch(ISO_8601);
+    expect(receipt.trade.createdAt).toMatch(ISO_8601);
+    expect(receipt.trade.updatedAt).toMatch(ISO_8601);
+    expect(serialized).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{2,4}/);
+    expect(serialized).not.toMatch(/\d{1,2}:\d{2}:\d{2}\s?(AM|PM)/i);
+  });
+
+  it("does not introduce locale-dependent separators", async () => {
+    const receipt = await buildTradeReceipt(trade, FIXED_DATE);
+    const serialized = canonicalJson(receipt);
+    const text = renderTradeReceiptText(receipt);
+
+    // Amounts stay as plain decimal strings, never grouped or localized.
+    expect(receipt.trade.amountCngn).toBe("1500.50");
+    expect(serialized).not.toContain("1,500.50");
+    expect(serialized).not.toContain("1.500,50");
+    expect(text).not.toContain("1,500.50");
+    expect(text).not.toContain("1.500,50");
+  });
+
+  it("yields the same digest and filename across repeated generation", async () => {
+    const first = await buildTradeReceipt(trade, FIXED_DATE);
+    const second = await buildTradeReceipt(trade, FIXED_DATE);
+    const third = await buildTradeReceipt(trade, FIXED_DATE);
+
+    expect(second.digest).toBe(first.digest);
+    expect(third.digest).toBe(first.digest);
+    expect(receiptFilename(second, "json")).toBe(receiptFilename(first, "json"));
+    expect(receiptFilename(third, "txt")).toBe(receiptFilename(first, "txt"));
+  });
+});
