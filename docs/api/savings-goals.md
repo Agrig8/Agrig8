@@ -170,3 +170,69 @@ failures (consistent with the auth middleware). All other errors use the
 ```
 
 Include `requestId` (and `correlationId` if present) when reporting an issue.
+
+## Recurring auto-contributions
+
+A savings goal may carry a **recurrence definition** that schedules automatic
+contributions into the linked vault. Recurrences are managed through the goals
+API and executed by the background `savingsContribution` worker.
+
+### Recurrence fields
+
+| Field | Type | Description |
+|---|---|---|
+| `interval` | string | One of `DAILY`, `WEEKLY`, `BIWEEKLY`, `MONTHLY` |
+| `amountUsdc` | string | Contribution amount per run as a BigInt string (same encoding as other USDC amounts) |
+| `nextRunAt` | string | ISO 8601 timestamp of the next scheduled contribution |
+| `active` | boolean | Whether the recurrence is currently scheduled |
+| `lastRunAt` | string \| null | ISO 8601 timestamp of the last completed run, or `null` if never run |
+| `lastStatus` | string \| null | Outcome of the last run: `SUCCEEDED`, `FAILED`, `INSUFFICIENT_FUNDS`, or `null` |
+| `disabledReason` | string \| null | Set when the recurrence was automatically deactivated (e.g. `INSUFFICIENT_FUNDS`) |
+
+Recurrence definitions are validated on write: `interval` must be a supported
+value, `amountUsdc` must be a positive integer string, and `nextRunAt` must be a
+valid ISO 8601 timestamp in the future.
+
+### Worker behaviour
+
+The `savingsContribution` worker runs on a fixed cadence and, under the
+leadership lock (issue #305), selects every recurrence whose `active` flag is
+`true` and whose `nextRunAt` is at or before the current time. For each due
+recurrence it:
+
+1. Executes the contribution through the treasury/payout path.
+2. Records the outcome (contribution history row and goal progress update).
+3. Advances `nextRunAt` by one `interval` **only after** the outcome has been
+   recorded.
+
+Non-due recurrences are skipped without side effects.
+
+### Idempotency and resumability
+
+Each run is keyed by a uniqueness key derived from `(goalId, duePeriod)`, where
+`duePeriod` is the scheduled `nextRunAt` being executed. The key is persisted
+before the debit is issued, so a crash between the debit and the schedule
+advance cannot produce a second debit: on retry the worker observes the existing
+key and resumes by recording/advancing the schedule instead of re-debiting.
+A recurrence therefore executes **at most once per period per goal**.
+
+### Failure policy
+
+- **Transient failures** (network, treasury timeout) are retried through the
+  dead-letter queue (`backend/src/jobs/deadLetter.ts`) with backoff. The
+  schedule is **not** advanced until a run reaches a recorded outcome.
+- **Permanent failures** are routed to the DLQ and leave `nextRunAt` unchanged
+  so the run is not silently skipped; operators can inspect and replay them.
+- **Insufficient balance** stops the contribution immediately. The recurrence is
+  flagged with `lastStatus: "INSUFFICIENT_FUNDS"` and deactivated
+  (`active: false`, `disabledReason: "INSUFFICIENT_FUNDS"`) rather than retried
+  indefinitely. Re-enabling the recurrence requires an explicit update once the
+  wallet is funded.
+
+### Notifications
+
+Users are notified of every recorded outcome (success and failure) through the
+in-app notification path (`/notifications`). Delivery honours the user's
+notification preferences: if recurring-contribution notifications are disabled
+in their preferences, the outcome is still recorded but no in-app notification
+is created.

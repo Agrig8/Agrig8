@@ -394,6 +394,11 @@ model Vault {
 /// - currentAmountUsdc: Current accumulated amount (string for precision)
 /// - deadline: Target completion date
 /// - status: Goal status (ACTIVE, COMPLETED, CANCELLED)
+/// - recurrenceInterval: Optional cadence for automatic contributions (DAILY, WEEKLY, MONTHLY)
+/// - recurrenceAmountUsdc: Amount debited on each recurrence run (string for precision)
+/// - nextRunAt: When the next automatic contribution is due (null when recurrence is inactive)
+/// - recurrenceActive: Whether the recurrence scheduler should pick this goal up
+/// - recurrenceFailureReason: Set when a recurrence is disabled/flagged after a permanent failure
 /// - createdAt: Timestamp of goal creation
 model Goal {
   id                  Int         @id @default(autoincrement())
@@ -404,6 +409,11 @@ model Goal {
   currentAmountUsdc   String      @default("0") @db.VarChar(100)
   deadline            DateTime
   status              GoalStatus  @default(ACTIVE)
+  recurrenceInterval  String?     @db.VarChar(20)
+  recurrenceAmountUsdc String?    @db.VarChar(100)
+  nextRunAt           DateTime?
+  recurrenceActive    Boolean     @default(false)
+  recurrenceFailureReason String? @db.Text
   createdAt           DateTime    @default(now())
   updatedAt           DateTime    @updatedAt
 
@@ -416,6 +426,7 @@ model Goal {
   @@index([vaultId])
   @@index([userId])
   @@index([status])
+  @@index([recurrenceActive, nextRunAt])
 }
 
 /// RefreshToken model for tracking active sessions and preventing reuse
@@ -836,6 +847,9 @@ model ReputationScoreSnapshot {
 }
 
 /// GoalContribution records each on-chain deposit credited to a savings goal.
+/// - duePeriod: For recurring contributions, the ISO timestamp of the due period
+///   this contribution settles. Combined with goalId it forms a uniqueness key so
+///   a crashed/retried run can never debit the same period twice.
 model GoalContribution {
   id            Int      @id @default(autoincrement())
   goalId        String   @db.VarChar(255)
@@ -843,10 +857,37 @@ model GoalContribution {
   amountUsdc    String   @db.VarChar(100)
   /// On-chain transaction hash.
   txHash        String   @db.VarChar(255)
+  /// Due period this contribution settles (null for manual one-shot contributions).
+  duePeriod     DateTime?
   createdAt     DateTime @default(now())
 
   goal          Goal     @relation(fields: [goalId], references: [goalId], onDelete: Cascade)
 
+  @@unique([goalId, duePeriod])
   @@index([goalId, createdAt])
   @@index([txHash])
+}
+
+/// RecurringContributionRun tracks the durable state of a single scheduled
+/// auto-contribution attempt for a (goal, due period) pair. The unique key makes
+/// execution idempotent and resumable: a crash between debit and schedule advance
+/// is recovered by re-reading this row rather than debiting again.
+model RecurringContributionRun {
+  id            Int       @id @default(autoincrement())
+  goalId        String    @db.VarChar(255)
+  duePeriod     DateTime
+  /// PENDING | IN_PROGRESS | SUCCEEDED | FAILED | DEAD_LETTERED
+  status        String    @default("PENDING") @db.VarChar(32)
+  amountUsdc    String    @db.VarChar(100)
+  attempts      Int       @default(0)
+  txHash        String?   @db.VarChar(255)
+  lastError     String?   @db.Text
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([goalId, duePeriod])
+  @@index([status, duePeriod])
+  @@index([goalId, createdAt])
 }
