@@ -121,6 +121,161 @@ fn paused_contract_blocks_release_funds() {
 }
 
 // ---------------------------------------------------------------------------
+// Global pause vs asset pause precedence (#278)
+//
+// Rule: the global pause is checked first and always wins. When both the
+// global pause and a per-asset pause are active, every pause-checked entry
+// point is blocked by the global pause, and `get_pause_metadata()` still
+// reports the global pause reason (asset pauses carry no metadata).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn combined_pause_blocks_create_trade_with_asset() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, usdc, buyer, seller, guardian, _admin) = setup(&env);
+    let client = EscrowContractClient::new(&env, &contract_id);
+
+    let reason = SStr::from_str(&env, "global incident");
+    client.pause_with_reason(&guardian, &reason);
+    client.pause_asset(&guardian, &usdc);
+
+    assert!(client.is_paused());
+    assert!(client.is_asset_paused(&usdc));
+
+    let res = client.try_create_trade_with_asset(
+        &buyer,
+        &seller,
+        &usdc,
+        &1_000_i128,
+        &5_000_u32,
+        &5_000_u32,
+        &None,
+    );
+    assert!(
+        res.is_err(),
+        "create_trade_with_asset must fail while both pauses are active"
+    );
+
+    let meta = client.get_pause_metadata().expect("metadata must be present");
+    assert_eq!(meta.reason, reason, "global pause reason must be reported");
+}
+
+#[test]
+fn combined_pause_blocks_deposit() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, usdc, buyer, seller, guardian, _admin) = setup(&env);
+    let client = EscrowContractClient::new(&env, &contract_id);
+
+    let trade_id = client.create_trade(&buyer, &seller, &1_000_i128);
+    let reason = SStr::from_str(&env, "global incident");
+    client.pause_with_reason(&guardian, &reason);
+    client.pause_asset(&guardian, &usdc);
+
+    let res = client.try_deposit(&trade_id);
+    assert!(res.is_err(), "deposit must fail while both pauses are active");
+
+    let meta = client.get_pause_metadata().expect("metadata must be present");
+    assert_eq!(meta.reason, reason, "global pause reason must be reported");
+}
+
+#[test]
+fn combined_pause_blocks_cancel_trade() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, usdc, buyer, seller, guardian, _admin) = setup(&env);
+    let client = EscrowContractClient::new(&env, &contract_id);
+
+    let trade_id = client.create_trade(&buyer, &seller, &1_000_i128);
+    client.deposit(&trade_id);
+    let reason = SStr::from_str(&env, "global incident");
+    client.pause_with_reason(&guardian, &reason);
+    client.pause_asset(&guardian, &usdc);
+
+    let res = client.try_cancel_trade(&trade_id, &buyer);
+    assert!(
+        res.is_err(),
+        "cancel_trade must fail while both pauses are active"
+    );
+
+    let meta = client.get_pause_metadata().expect("metadata must be present");
+    assert_eq!(meta.reason, reason, "global pause reason must be reported");
+}
+
+#[test]
+fn combined_pause_blocks_release_funds() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, usdc, buyer, seller, guardian, _admin) = setup(&env);
+    let client = EscrowContractClient::new(&env, &contract_id);
+
+    let trade_id = client.create_trade(&buyer, &seller, &1_000_i128);
+    client.deposit(&trade_id);
+    client.confirm_delivery(&trade_id);
+    let reason = SStr::from_str(&env, "global incident");
+    client.pause_with_reason(&guardian, &reason);
+    client.pause_asset(&guardian, &usdc);
+
+    let res = client.try_release_funds(&trade_id, &seller);
+    assert!(
+        res.is_err(),
+        "release_funds must fail while both pauses are active"
+    );
+
+    let meta = client.get_pause_metadata().expect("metadata must be present");
+    assert_eq!(meta.reason, reason, "global pause reason must be reported");
+}
+
+#[test]
+fn combined_pause_blocks_create_trade() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, usdc, buyer, seller, guardian, _admin) = setup(&env);
+    let client = EscrowContractClient::new(&env, &contract_id);
+
+    let reason = SStr::from_str(&env, "global incident");
+    client.pause_with_reason(&guardian, &reason);
+    client.pause_asset(&guardian, &usdc);
+
+    let res = client.try_create_trade(&buyer, &seller, &500_i128);
+    assert!(res.is_err(), "create_trade must fail while both pauses are active");
+
+    let meta = client.get_pause_metadata().expect("metadata must be present");
+    assert_eq!(meta.reason, reason, "global pause reason must be reported");
+}
+
+#[test]
+fn asset_pause_alone_blocks_asset_entry_points_but_not_global_metadata() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let (contract_id, usdc, buyer, seller, guardian, _admin) = setup(&env);
+    let client = EscrowContractClient::new(&env, &contract_id);
+
+    client.pause_asset(&guardian, &usdc);
+    assert!(!client.is_paused(), "global pause must remain off");
+    assert!(client.is_asset_paused(&usdc));
+
+    let res = client.try_create_trade_with_asset(
+        &buyer,
+        &seller,
+        &usdc,
+        &1_000_i128,
+        &5_000_u32,
+        &5_000_u32,
+        &None,
+    );
+    assert!(
+        res.is_err(),
+        "create_trade_with_asset must fail while the asset is paused"
+    );
+    assert!(
+        client.get_pause_metadata().is_none(),
+        "asset pause must not write global pause metadata"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Global pause — read-only operations remain accessible
 // ---------------------------------------------------------------------------
 
