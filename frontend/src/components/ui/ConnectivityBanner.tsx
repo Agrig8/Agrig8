@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect } from "react";
-import { useOffline } from "@/hooks/useOffline";
+import { useOfflineBanner } from "@/hooks/useOfflineBanner";
 import { useOfflineQueueStore } from "@/stores/offlineQueueStore";
 import { useToast } from "@/hooks/useToast";
 import { request } from "@/lib/api/client";
 
 export function ConnectivityBanner() {
-  const { isOffline, wasOffline, retryOnline } = useOffline();
+  const { isOffline, wasOffline, retryOnline } = useOfflineBanner();
   const queue = useOfflineQueueStore((s) => s.queue);
   const replay = useOfflineQueueStore((s) => s.replay);
   const setOnline = useOfflineQueueStore((s) => s.setOnline);

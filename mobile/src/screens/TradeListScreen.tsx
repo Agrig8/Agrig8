@@ -84,6 +84,7 @@ function TradeCard({
       delayLongPress={400}
       activeOpacity={0.75}
       accessibilityRole="button"
+      accessibilityLabel={`Trade ${trade.tradeId.slice(0, 8)}, ${STATUS_LABELS[trade.status] ?? trade.status}, ${formatAmount(trade.amountUsdc, 'USDC')} USDC, buyer ${shortBuyer}, seller ${shortSeller}`}
       accessibilityState={{ selected }}
       accessibilityHint="Long-press to copy the trade ID"
       testID={`trade-card-${trade.tradeId}`}
@@ -131,10 +132,20 @@ function PendingTradeCard({
         <>
           <Text style={styles.pendingError}>{entry.error}</Text>
           <View style={styles.pendingActions}>
-            <TouchableOpacity onPress={onRetry}>
+            <TouchableOpacity
+              style={styles.touchTarget}
+              onPress={onRetry}
+              accessibilityRole="button"
+              accessibilityLabel="Retry creating this trade"
+            >
               <Text style={styles.pendingAction}>Retry</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={onDismiss}>
+            <TouchableOpacity
+              style={styles.touchTarget}
+              onPress={onDismiss}
+              accessibilityRole="button"
+              accessibilityLabel="Discard this offline trade"
+            >
               <Text style={[styles.pendingAction, { color: '#6B7280' }]}>Discard</Text>
             </TouchableOpacity>
           </View>
@@ -275,9 +286,10 @@ export default function TradeListScreen({ navigation }: Props) {
     <View style={[styles.container, { paddingTop: insets.top, backgroundColor: theme.background }]}>
       {/* Header */}
       <View style={[styles.header, { backgroundColor: theme.headerBg, borderBottomColor: theme.border }]}>
-        <Text style={[styles.headerTitle, { color: theme.textPrimary }]}>🌾 Trades</Text>
+        <Text style={[styles.headerTitle, { color: theme.textPrimary }]} accessibilityRole="header">🌾 Trades</Text>
         <View style={styles.headerActions}>
           <TouchableOpacity
+            style={styles.touchTarget}
             onPress={() => navigation.navigate('NotificationsInbox')}
             accessible
             accessibilityRole="button"
@@ -286,6 +298,7 @@ export default function TradeListScreen({ navigation }: Props) {
             <Text style={[styles.createBtnText, { color: theme.primary }]}>🔔</Text>
           </TouchableOpacity>
           <TouchableOpacity
+            style={styles.touchTarget}
             onPress={() => navigation.navigate('CreateTrade')}
             testID="new-trade-btn"
             accessible
@@ -295,6 +308,7 @@ export default function TradeListScreen({ navigation }: Props) {
             <Text style={[styles.createBtnText, { color: theme.primary }]}>+ New</Text>
           </TouchableOpacity>
           <TouchableOpacity
+            style={styles.touchTarget}
             onPress={() => navigation.navigate('About')}
             accessible
             accessibilityRole="button"
@@ -302,7 +316,12 @@ export default function TradeListScreen({ navigation }: Props) {
           >
             <Text style={[styles.createBtnText, { color: theme.primary }]}>ⓘ</Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={handleLogout}>
+          <TouchableOpacity
+            style={styles.touchTarget}
+            onPress={handleLogout}
+            accessibilityRole="button"
+            accessibilityLabel="Log out"
+          >
             <Text style={[styles.logoutText, { color: theme.textMuted }]} testID="logout-btn">Logout</Text>
           </TouchableOpacity>
         </View>
@@ -315,6 +334,9 @@ export default function TradeListScreen({ navigation }: Props) {
             key={f.value}
             style={[styles.filterTab, activeFilter === f.value && styles.filterTabActive]}
             onPress={() => handleFilterChange(f.value)}
+            accessibilityRole="button"
+            accessibilityLabel={`Show trades: ${f.label}`}
+            accessibilityState={{ selected: activeFilter === f.value }}
           >
             <Text style={[styles.filterLabel, activeFilter === f.value && styles.filterLabelActive]}>
               {f.label}
@@ -439,8 +461,10 @@ export default function TradeListScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f0f4f0' },
+  touchTarget: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -450,11 +474,12 @@ const styles = StyleSheet.create({
     borderBottomColor: '#e0e8e0',
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#1a3a1a' },
-  headerActions: { flexDirection: 'row', gap: 16, alignItems: 'center' },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' },
   createBtnText: { fontSize: 14, color: '#2d6a2d', fontWeight: '700' },
   logoutText: { fontSize: 14, color: '#2d6a2d', fontWeight: '500' },
   filterRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 12,
     paddingVertical: 8,
     backgroundColor: '#fff',
@@ -463,6 +488,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   filterTab: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -493,7 +520,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   cardSelected: { borderWidth: 2, borderColor: '#2d6a2d' },
-  cardRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'space-between', alignItems: 'center' },
   tradeId: { fontSize: 13, color: '#6b7a6b', fontWeight: '600' },
   statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   statusText: { fontSize: 11, fontWeight: '700' },
