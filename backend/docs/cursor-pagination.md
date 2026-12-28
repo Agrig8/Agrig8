@@ -55,10 +55,42 @@ This compatibility path is meant to be temporary. Once dependent clients
 `page` handling and `pagination` field should be removed from these
 endpoints.
 
+## Shared validation middleware
+
+List routes validate and normalize pagination query parameters through
+[`src/middleware/cursorPagination.middleware.ts`](../src/middleware/cursorPagination.middleware.ts)
+instead of parsing `cursor`/`limit` inline. The middleware:
+
+- Accepts `cursor` (opaque token produced by `encodeCursor`), `limit`
+  (positive integer), and optional sort parameters (`sortBy`, `sortOrder`).
+- Applies a default `limit` of `20` when `limit` is absent, and clamps (or
+  rejects, per route contract) values above the maximum of `100`.
+- Rejects malformed or tampered cursors by decoding them with
+  `decodeCursor` from `src/lib/cursorPagination.ts`; invalid tokens are never
+  echoed back and never leak internal details.
+- Attaches the normalized pagination object to the request
+  (`req.cursorPagination`), so handlers only call `paginateWithCursor`.
+- Responds with the shared error shape from
+  [`docs/api/errors.md`](api/errors.md) on invalid input:
+
+```json
+{
+  "error": {
+    "code": "INVALID_PAGINATION_PARAMS",
+    "message": "Invalid cursor or limit parameter"
+  }
+}
+```
+
 ## Migrated endpoints
 
 - `GET /api/admin/audit` ([adminAudit.service.ts](../src/services/adminAudit.service.ts))
 - `GET /webhooks/:id/logs` ([webhooks.logs.routes.ts](../src/routes/webhooks.logs.routes.ts))
+- `GET /trades` ([trade.routes.ts](../src/routes/trade.routes.ts))
+- `GET /reputation` ([reputation.routes.ts](../src/routes/reputation.routes.ts))
+- `GET /trades/:id/evidence` ([trade.evidence.routes.ts](../src/routes/trade.evidence.routes.ts))
+- `GET /evidence` ([evidence.routes.ts](../src/routes/evidence.routes.ts))
+- Admin list routes (audit log, users, and other admin collections)
 
 ## Endpoints intentionally not migrated yet
 
@@ -77,7 +109,10 @@ product decisions, not pagination-mechanics, so they're out of scope here.
 1. Ensure the underlying model has a unique, indexed `id` (or add one).
 2. Order by `[<sortField>, { id: "desc" }]` — the trailing `id` tiebreaker
    keeps ordering deterministic when the primary sort field has duplicates.
-3. Call `paginateWithCursor({ findMany, orderBy, cursor, limit })`.
-4. If the endpoint has existing offset-pagination clients, keep a `page`
+3. Mount the shared cursor pagination middleware on the route so `cursor`,
+   `limit`, and sort parameters are validated and normalized consistently.
+4. Call `paginateWithCursor({ findMany, orderBy, cursor, limit })` using the
+   values attached to the request by the middleware.
+5. If the endpoint has existing offset-pagination clients, keep a `page`
    fallback branch (see `adminAudit.service.ts` for the pattern) and set the
    deprecation `Warning` header from `CURSOR_DEPRECATION_WARNING`.

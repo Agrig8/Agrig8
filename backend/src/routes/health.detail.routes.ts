@@ -4,6 +4,7 @@ import { appLogger } from "../middleware/logger";
 import { apiLatencyTracker } from "../lib/latencyPercentiles";
 import { traceSamplingBudget } from "../lib/traceSamplingBudget";
 import { dataFreshness } from "../lib/dataFreshness";
+import { jobLeadership } from "../lib/jobLeadership";
 
 /**
  * Ledger lag above this many ledgers (approximately 5 seconds each) is
@@ -56,6 +57,15 @@ export function createHealthDetailRouter(): Router {
         res.json(dataFreshness.report());
     });
 
+    /**
+     * GET /health/leadership (#305)
+     * Per-worker distributed leadership state: whether this replica currently
+     * holds the lock, the fencing token, and when the lease expires.
+     */
+    router.get("/leadership", (_req: Request, res: Response) => {
+        res.json(jobLeadership.snapshot());
+    });
+
     router.get("/detail", async (req: Request, res: Response, _next: NextFunction) => {
         try {
             const result = await healthService.performHealthCheck();
@@ -90,6 +100,16 @@ export function createHealthDetailRouter(): Router {
                 overallStatus = "degraded";
             }
 
+            // Leadership state per worker (#305). Workers pause rather than run
+            // leaderless when Redis is unavailable, so surface that explicitly.
+            const leadership = jobLeadership.snapshot();
+            const leadershipUnavailable = leadership.workers.some(
+                (worker) => worker.state === "unavailable",
+            );
+            if (leadershipUnavailable && overallStatus === "healthy") {
+                overallStatus = "degraded";
+            }
+
             // Respond 503 only when fully down — degraded is still 200
             const statusCode = overallStatus === "unhealthy" ? 503 : 200;
 
@@ -113,6 +133,11 @@ export function createHealthDetailRouter(): Router {
                     lastProcessedLedger,
                     lagSeconds: lagSeconds >= 0 ? lagSeconds : null,
                     lagThresholdSeconds,
+                },
+                leadership: {
+                    instanceId: leadership.instanceId,
+                    redisAvailable: leadership.redisAvailable,
+                    workers: leadership.workers,
                 },
             });
         } catch (error) {

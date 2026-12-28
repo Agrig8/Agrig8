@@ -24,6 +24,8 @@ export interface PiiScanResult {
   linesScanned: number;
   findingCount: number;
   findingsByKind: Record<string, number>;
+  findingsByField: Record<string, number>;
+  affectedPaths: string[];
 }
 
 function summarizeFindings(findings: PiiLeakFinding[]): Record<string, number> {
@@ -34,28 +36,51 @@ function summarizeFindings(findings: PiiLeakFinding[]): Record<string, number> {
   return summary;
 }
 
+function summarizeFindingsByField(findings: PiiLeakFinding[]): Record<string, number> {
+  const summary: Record<string, number> = {};
+  for (const finding of findings) {
+    // Field names only (e.g. device_id, webhook_payload, dispute_note) — never values.
+    const field = finding.field ?? finding.kind;
+    summary[field] = (summary[field] ?? 0) + 1;
+  }
+  return summary;
+}
+
 export async function runPiiScan(): Promise<PiiScanResult> {
   const sample = getRecentLogSample();
   const findings = scanForPiiLeaks(sample);
   const findingsByKind = summarizeFindings(findings);
+  const findingsByField = summarizeFindingsByField(findings);
+  // Paths only, never the leaked value — the alert must not itself leak PII.
+  const affectedPaths = [...new Set(findings.map((f) => f.path))].slice(0, 20);
 
   if (findings.length > 0) {
-    // Paths only, never the leaked value — the alert must not itself leak PII.
-    const affectedPaths = [...new Set(findings.map((f) => f.path))].slice(0, 20);
     await alertService.dispatch(
       "pii_log_leak_detected",
       `PII log scanner found ${findings.length} suspected leak(s) across ${sample.length} sampled log lines`,
-      { findingsByKind, affectedPaths },
+      { findingsByKind, findingsByField, affectedPaths },
     );
     appLogger.warn(
-      { findingCount: findings.length, findingsByKind, linesScanned: sample.length },
+      {
+        findingCount: findings.length,
+        findingsByKind,
+        findingsByField,
+        affectedPaths,
+        linesScanned: sample.length,
+      },
       "PII log scan found suspected leaks",
     );
   } else {
     appLogger.info({ linesScanned: sample.length }, "PII log scan completed with a clean baseline");
   }
 
-  return { linesScanned: sample.length, findingCount: findings.length, findingsByKind };
+  return {
+    linesScanned: sample.length,
+    findingCount: findings.length,
+    findingsByKind,
+    findingsByField,
+    affectedPaths,
+  };
 }
 
 export function createPiiLogScannerWorker(): Worker<PiiScanJobData> {

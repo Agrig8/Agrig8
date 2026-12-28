@@ -119,6 +119,12 @@ export const ALERT_REGISTRY: Record<AlertType, AlertRegistryEntry> = {
     runbookUrl: "docs/runbooks/incident-response.md#severity-levels",
     description: "A pilot feedback item has been open longer than the configured SLA without resolution.",
   },
+  job_leadership_unavailable: {
+    routing: "page",
+    runbookUrl: "docs/runbooks/incident-response.md#severity-levels",
+    description:
+      "Distributed job leadership could not be acquired or renewed (Redis unavailable); scheduled workers are paused to avoid duplicate processing.",
+  },
 };
 
 export function getAlertRegistryEntry(type: AlertType): AlertRegistryEntry {

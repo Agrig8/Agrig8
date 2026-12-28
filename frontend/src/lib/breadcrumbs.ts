@@ -31,15 +31,23 @@ export interface BreadcrumbItem {
 const LABEL_OVERRIDES: Record<string, string> = {
   admin: "Admin",
   audit: "Audit History",
+  flags: "Feature Flags",
   streams: "Stream Management",
   trades: "Trades",
   dashboard: "Dashboard",
   assets: "Assets",
   vault: "Vault",
+  manage: "Manage",
   mediator: "Mediator",
   disputes: "Disputes",
   reputation: "Reputation",
   settings: "Settings",
+  help: "Help",
+  profile: "Profile",
+  "access-denied": "Access Denied",
+  "dev-test": "Dev Test",
+  modal: "Modal",
+  "status-badge": "Status Badge",
 };
 
 function formatLabel(segment: string): string {

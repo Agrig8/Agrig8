@@ -1,6 +1,12 @@
-import { Queue } from 'bullmq';
+import { Queue, Worker, type Processor } from 'bullmq';
 import IORedis from 'ioredis';
 import { appLogger } from '../middleware/logger';
+import {
+  acquireLeadership,
+  releaseLeadership,
+  type JobType,
+  type LeadershipHandle,
+} from '../lib/jobLeadership';
 
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 
@@ -49,6 +55,7 @@ export function createQueueConnection(): IORedis {
  * Called during graceful shutdown after workers have been drained.
  */
 export async function closeAllQueueConnections(): Promise<void> {
+  await releaseAllJobLeadership();
   const results = await Promise.allSettled(
     queueConnections.map((conn) => conn.quit()),
   );
@@ -165,3 +172,33 @@ export const treasuryReconciliationQueue = new Queue<TreasuryReconciliationJobDa
   connection: createQueueConnection(),
   defaultJobOptions,
 });
+
+const allQueues: Array<{ close(): Promise<void> }> = [
+  webhookQueue,
+  notificationQueue,
+  exportQueue,
+  tradeExpiryQueue,
+  piiScanQueue,
+  webhookSecretPurgeQueue,
+  reconciliationQueue,
+  webhookPurgeQueue,
+  pilotFeedbackSlaCheckQueue,
+  treasuryReconciliationQueue,
+];
+
+/**
+ * Closes all BullMQ producer Queue instances and then closes every tracked
+ * underlying Redis connection. Called during graceful shutdown after workers
+ * have been drained.
+ */
+export async function closeAllQueues(): Promise<void> {
+  const results = await Promise.allSettled(allQueues.map((q) => q.close()));
+  const failures = results.filter((r) => r.status === "rejected");
+  if (failures.length > 0) {
+    appLogger.warn(
+      { count: failures.length },
+      "Some BullMQ queues failed to close cleanly",
+    );
+  }
+  await closeAllQueueConnections();
+}

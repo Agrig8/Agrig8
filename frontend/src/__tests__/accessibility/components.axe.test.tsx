@@ -9,38 +9,15 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TradeListItem } from "@/components/trade/TradeListItem";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ToastContainer } from "@/components/ui/ToastContainer";
-import { CommandPalette } from "@/components/CommandPalette";
-
-const mockPush = jest.fn();
-
-jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush }),
-}));
-
-jest.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({
-    token: null,
-    address: null,
-    shortAddress: null,
-    isAuthenticated: false,
-    isWalletConnected: false,
-    isWalletDetected: true,
-    isLoading: false,
-    error: null,
-    connectWallet: jest.fn(),
-    authenticate: jest.fn(),
-    logout: jest.fn(),
-    refreshAuth: jest.fn(),
-  }),
-}));
-
-jest.mock("@/lib/api", () => ({
-  api: {
-    search: {
-      query: jest.fn().mockResolvedValue({ trades: [], users: [], contracts: [] }),
-    },
-  },
-}));
+import {
+  ReputationHistoryChart,
+  ReputationPercentileBadges,
+} from "@/components/organisms";
+import {
+  reputationCohortFixture,
+  reputationHistoryEmptyFixture,
+  reputationHistoryFixture,
+} from "@/lib/storyFixtures";
 
 jest.mock("@/hooks/useToast", () => ({
   useToast: () => ({
@@ -205,6 +182,31 @@ describe("Accessibility audit — WCAG 2.1 AA", () => {
           onDeposit={() => {}}
           onWithdraw={() => {}}
         />
+      );
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe("ReputationHistoryChart (issue #320)", () => {
+    it("has no axe violations with score history fixtures", async () => {
+      const { container } = render(
+        <ReputationHistoryChart points={reputationHistoryFixture} />,
+      );
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it("has no axe violations in the empty state", async () => {
+      const { container } = render(
+        <ReputationHistoryChart points={reputationHistoryEmptyFixture} />,
+      );
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  describe("ReputationPercentileBadges (issue #320)", () => {
+    it("has no axe violations with cohort fixture", async () => {
+      const { container } = render(
+        <ReputationPercentileBadges cohort={reputationCohortFixture} />,
       );
       expect(await axe(container)).toHaveNoViolations();
     });

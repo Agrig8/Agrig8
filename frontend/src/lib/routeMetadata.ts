@@ -54,9 +54,19 @@ export const routeMeta = {
     title: title("Vault"),
     description: "Manage your Stellar asset balances and escrow funds.",
   },
+  vaultManage: {
+    title: title("Manage Vault"),
+    description: "Deposit, withdraw, and configure your escrow vault assets.",
+    breadcrumbLabel: "Manage",
+  },
   streams: {
     title: title("Payment Streams"),
     description: "Monitor active payment streams linked to your escrow trades.",
+  },
+  streamsDetail: {
+    title: title("Stream Details"),
+    description: "View the status and timeline of a single payment stream.",
+    breadcrumbLabel: "Stream",
   },
   help: {
     title: title("Help"),
@@ -66,9 +76,66 @@ export const routeMeta = {
     title: title("Access Denied"),
     description: "You do not have permission to view this page.",
   },
-} as const satisfies Record<string, { title: string; description: string }>;
+  adminDashboard: {
+    title: title("Admin Dashboard"),
+    description: "Platform-wide metrics, health, and administrative controls.",
+    breadcrumbLabel: "Dashboard",
+  },
+  adminAudit: {
+    title: title("Audit History"),
+    description: "Full audit trail of platform events and admin actions.",
+    breadcrumbLabel: "Audit",
+  },
+  adminStreams: {
+    title: title("Stream Management"),
+    description: "Monitor and manage all active payment streams across the platform.",
+    breadcrumbLabel: "Streams",
+  },
+  adminStreamsDetail: {
+    title: title("Stream Details"),
+    description: "Inspect and manage a single platform payment stream.",
+    breadcrumbLabel: "Stream",
+  },
+  mediatorDisputesDetail: {
+    title: title("Dispute Case"),
+    description: "Review evidence and issue a ruling on a dispute case.",
+    breadcrumbLabel: "Dispute",
+  },
+  assets: {
+    title: title("Assets"),
+    description: "Browse supported Stellar assets and their current rates.",
+  },
+  assetsDetail: {
+    title: title("Asset Details"),
+    description: "Detailed information and history for a Stellar asset.",
+    breadcrumbLabel: "Asset",
+  },
+  devTest: {
+    title: title("Dev Test"),
+    description: "Internal component and integration test sandbox.",
+    breadcrumbLabel: "Dev Test",
+  },
+  devTestModal: {
+    title: title("Modal Test"),
+    description: "Modal component test harness.",
+    breadcrumbLabel: "Modal",
+  },
+  devTestStatusBadge: {
+    title: title("Status Badge Test"),
+    description: "Status badge component test harness.",
+    breadcrumbLabel: "Status Badge",
+  },
+} as const satisfies Record<string, { title: string; description: string; breadcrumbLabel?: string }>;
 
 export type RouteKey = keyof typeof routeMeta;
+
+/**
+ * Convenience helper: returns the routeMeta entry for a given key, falling back
+ * to siteMetadata defaults so callers never get undefined.
+ */
+export function getRouteMeta(key: RouteKey): { title: string; description: string } {
+  return routeMeta[key];
+}
 
 /** Site-level defaults — used by root layout when no page-level metadata applies. */
 export const siteMetadata = {
