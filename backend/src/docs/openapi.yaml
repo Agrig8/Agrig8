@@ -1274,6 +1274,122 @@ components:
           type: string
           nullable: true
       required: [valid, payloadHash, algorithm, keyId]
+    BulkTradeTemplateRequest:
+      type: object
+      required: [templates]
+      properties:
+        templates:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: |-
+            Template payloads to create. Each item is validated independently;
+            the batch is rejected when empty or larger than `maxBatchSize`.
+          items:
+            $ref: "#/components/schemas/TradeTemplateInput"
+      additionalProperties: false
+      example:
+        templates:
+          - name: Maize 50kg
+            commodity: MAIZE
+            unit: bag
+            unitPriceUsdc: "12.50"
+    TradeTemplateInput:
+      type: object
+      required: [name, commodity, unit, unitPriceUsdc]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Unique template name within the operator's workspace.
+        commodity:
+          type: string
+          minLength: 1
+          maxLength: 64
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 32
+        unitPriceUsdc:
+          type: string
+          pattern: "^\\d+(\\.\\d{1,7})?$"
+          description: Unit price in USDC as a decimal string.
+        description:
+          type: string
+          maxLength: 500
+      additionalProperties: false
+    BulkTradeTemplateItemResult:
+      type: object
+      required: [index, status]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          description: Zero-based position of the item in the request array.
+        status:
+          type: string
+          enum: [created, failed]
+        id:
+          type: string
+          nullable: true
+          description: Created template identifier; present when `status` is `created`.
+        errors:
+          type: array
+          description: Field-level errors; present when `status` is `failed`.
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field:
+                type: string
+                description: Dotted path of the offending field, e.g. `templates[1].unitPriceUsdc`.
+              code:
+                type: string
+                description: Error code from the shared error catalog (`docs/api/errors.md`).
+              message:
+                type: string
+                description: Human-readable message matching the shared error catalog.
+      example:
+        index: 1
+        status: failed
+        errors:
+          - field: templates[1].unitPriceUsdc
+            code: VALIDATION_ERROR
+            message: Invalid amount format
+    BulkTradeTemplateResponse:
+      type: object
+      required: [results, summary]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/BulkTradeTemplateItemResult"
+        summary:
+          type: object
+          required: [total, created, failed]
+          properties:
+            total:
+              type: integer
+            created:
+              type: integer
+            failed:
+              type: integer
+      example:
+        results:
+          - index: 0
+            status: created
+            id: tpl_01HZX8
+          - index: 1
+            status: failed
+            errors:
+              - field: templates[1].unitPriceUsdc
+                code: VALIDATION_ERROR
+                message: Invalid amount format
+        summary:
+          total: 2
+          created: 1
+          failed: 1
     GoalsAnalyticsResponse:
       type: object
       properties:
@@ -3854,6 +3970,92 @@ paths:
           $ref: "#/components/responses/UnauthorizedError"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /trade-templates/bulk:
+    post:
+      tags: [Trades]
+      summary: Bulk create trade templates
+      description: |-
+        Creates many trade templates in a single request. Each item in the
+        `templates` array is validated independently, so one invalid template
+        does not reject the whole batch. Valid items are inserted in chunks
+        inside a transaction; invalid items are reported per index.
+
+        Partial success semantics (207-style):
+        - `201` — every item was created.
+        - `207` — at least one item was created and at least one failed; the
+          response body carries per-item results so callers can reconcile.
+        - `400` — the batch itself is malformed (not an array, empty, or larger
+          than `maxBatchSize`), or every item failed validation.
+        - `409` — every item conflicted with an existing template name.
+
+        Idempotency: send an `Idempotency-Key` header to make the batch safe to
+        retry. Replaying the same key returns the original response without
+        creating duplicate templates.
+
+        Request size is bounded by the body limit middleware and by
+        `maxBatchSize` (validated by the request validator).
+
+        Error code references: `AUTH_ERROR`, `VALIDATION_ERROR`, `DOMAIN_ERROR`,
+        `INTERNAL_ERROR`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkTradeTemplateRequest"
+            example:
+              templates:
+                - name: Maize 50kg
+                  commodity: MAIZE
+                  unit: bag
+                  unitPriceUsdc: "12.50"
+                - name: Cassava 100kg
+                  commodity: CASSAVA
+                  unit: bag
+                  unitPriceUsdc: "18.00"
+      responses:
+        "201":
+          description: All templates created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkTradeTemplateResponse"
+        "207":
+          description: Partial success — some templates created, some failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkTradeTemplateResponse"
+        "400":
+          description: Malformed batch, oversized batch, or all items invalid.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorEnvelope"
+                  - $ref: "#/components/schemas/AppErrorResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: All items conflicted with existing template names.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+        "413":
+          description: Request body exceeds the configured body limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+=======
 
   /stellar/account/{address}/balance:
     get:

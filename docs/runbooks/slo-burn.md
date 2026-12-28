@@ -16,7 +16,7 @@ fires for S1–S4 (docs/slo.md).
 - **S1/S2 (API):** inspect `http_server_duration_milliseconds_count` by
   `http_status_code` and `route`. A 5xx spike points at a failing backend,
   an external dependency, or our own upstream (Stellar RPC / IPFS / Redis).
-- **S3 (payout):** inspect `amana_trades_total` by `event`
+- **S3 (payout):** inspect `innov8_trades_total` by `event`
   (`released`/`refunded`/`disputed`). A jump in `refunded`/`disputed` means
   funds aren't reaching sellers — check `handleFundsReleased`, the payout
   signing path, and Stellar transaction submission
