@@ -177,6 +177,9 @@ export const envSchema = z.object({
   RATE_LIMIT_USER_MAX: z.coerce.number().int().positive().default(30),
   RATE_LIMIT_DISPUTE_WINDOW_MS: z.coerce.number().int().positive().default(60 * 60 * 1000),
   RATE_LIMIT_DISPUTE_MAX: z.coerce.number().int().positive().default(5),
+  // Per-API-key rate limiting (public API + inbound webhook routes)
+  RATE_LIMIT_API_KEY_WINDOW_MS: z.coerce.number().int().positive().default(60 * 1000),
+  RATE_LIMIT_API_KEY_MAX: z.coerce.number().int().positive().default(120),
   // Admin operation quotas (high-volume/expensive operations e.g. treasury clawback, batch updates)
   ADMIN_QUOTA_CLAWBACK_WINDOW_MS: z.coerce.number().int().positive().default(60 * 60 * 1000),
   ADMIN_QUOTA_CLAWBACK_MAX: z.coerce.number().int().positive().default(10),
@@ -246,6 +249,21 @@ export const envSchema = z.object({
     .default('true')
     .transform((value: 'true' | 'false') => value === 'true'),
   PII_SCANNER_SAMPLE_SIZE: z.coerce.number().int().positive().default(2000),
+
+  // Pluggable fraud-signal provider (#308). The provider name is resolved
+  // against the provider registry at boot; unknown names fail validation in
+  // envValidator.ts. Defaults to the built-in no-op provider so existing
+  // behaviour is unchanged unless a deployment opts in.
+  FRAUD_SIGNAL_PROVIDER: z.string().min(1).default('noop'),
+  // Wall-clock budget (ms) for a single provider evaluation. Bounded so a slow
+  // external provider cannot stall trade creation.
+  FRAUD_SIGNAL_PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(1500),
+  // Feature-flag gate for provider evaluation. When disabled, the default
+  // no-op provider is used regardless of FRAUD_SIGNAL_PROVIDER.
+  FRAUD_SIGNAL_PROVIDER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value: 'true' | 'false') => value === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

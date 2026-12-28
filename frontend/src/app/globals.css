@@ -236,6 +236,23 @@ html.theme-transition *::after {
   }
 }
 
+/* Respect reduced-motion preferences: skeletons keep their static resting
+ * colour and drop both the pulse and the sweeping shimmer. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-skeleton-pulse,
+  .animate-skeleton-shimmer,
+  .animate-pulse,
+  [class*="animate-skeleton"],
+  [class*="animate-pulse"] {
+    animation: none !important;
+  }
+
+  [class*="animate-skeleton"]::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
 @layer base {
   /* Scrollbar styling */
   ::-webkit-scrollbar {

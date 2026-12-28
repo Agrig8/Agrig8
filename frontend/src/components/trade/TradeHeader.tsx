@@ -4,6 +4,8 @@ import React from "react";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import type { TradeDetail } from "@/types/trade";
+import { t } from "@/lib/i18n";
+import { useLocale } from "@/hooks/useLocale";
 
 interface TradeHeaderProps {
   trade: TradeDetail;
@@ -30,19 +32,28 @@ const STATUS_STYLES: Record<string, string> = {
     "bg-status-draft/10 text-status-draft border border-status-draft/30",
 };
 
+/** Map the raw API status value to its catalog key. */
+const STATUS_KEY_MAP: Record<string, Parameters<typeof t>[0]> = {
+  "IN TRANSIT": "trade.status.inTransit",
+  PENDING: "trade.status.pending",
+  SETTLED: "trade.status.settled",
+  DISPUTED: "trade.status.disputed",
+  DRAFT: "trade.status.draft",
+  FUNDED: "trade.status.funded",
+  CANCELLED: "trade.status.cancelled",
+};
+
 export function TradeHeader({ trade }: TradeHeaderProps) {
-  const statusStyle =
-    STATUS_STYLES[trade.status] ?? STATUS_STYLES["DRAFT"];
-  const isTerminal = TERMINAL_STATUSES.has(
-    String(trade.status ?? "").toUpperCase(),
-  );
+  const { locale } = useLocale();
+  const statusStyle = STATUS_STYLES[trade.status] ?? STATUS_STYLES["DRAFT"];
+  const statusLabelKey = STATUS_KEY_MAP[trade.status] ?? "trade.status.draft";
 
   return (
     <div className="bg-card rounded-xl border border-border-default p-6 shadow-card">
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-xs text-text-muted mb-4">
         <span className="hover:text-text-secondary cursor-pointer transition-colors">
-          Trades
+          {t("trade.empty.createTrade", { locale })}
         </span>
         <span>/</span>
         <span className="text-text-secondary">{trade.id}</span>
@@ -60,7 +71,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold tracking-wide ${statusStyle}`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
-              {trade.status}
+              {t(statusLabelKey, { locale })}
             </span>
 
             {/* Initiated date */}
@@ -75,7 +86,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
                 <rect x="1" y="2" width="14" height="13" rx="2" />
                 <path d="M1 6h14M5 1v2M11 1v2" />
               </svg>
-              Initiated {trade.initiatedAt}
+              {t("trade.label.initiatedAt", { locale, params: { date: trade.initiatedAt } })}
             </span>
 
             {/* Commodity category tag */}
@@ -99,7 +110,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
           )}
           <button className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border-default text-text-secondary text-sm font-medium hover:border-border-hover hover:text-text-primary transition-all">
             <FileText className="w-4 h-4" />
-            View Contract
+            {t("trade.action.viewContract", { locale })}
           </button>
           <button className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gradient-gold-cta text-text-inverse text-sm font-semibold hover:shadow-glow-gold transition-all">
             <svg
@@ -112,7 +123,7 @@ export function TradeHeader({ trade }: TradeHeaderProps) {
               <circle cx="8" cy="8" r="7" />
               <path d="M5 8l2.5 2.5L11 5.5" />
             </svg>
-            Confirm Delivery
+            {t("trade.action.confirmDelivery", { locale })}
           </button>
         </div>
       </div>
