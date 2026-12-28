@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { t } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useAnalytics } from "@/components/AnalyticsProvider";
 import { useToast } from "@/hooks/useToast";
@@ -29,6 +30,23 @@ const STATUS_STYLES: Record<string, string> = {
 
 const PAGE_SIZE = 100;
 const ROW_HEIGHT = 52;
+
+/** Map raw API status values to catalog keys. */
+function localizeTradeStatus(status: string): string {
+  const keyMap: Record<string, string> = {
+    active:    t("trade.status.active"),
+    pending:   t("trade.status.pending"),
+    completed: t("trade.status.completed"),
+    disputed:  t("trade.status.disputed"),
+    locked:    t("trade.status.locked"),
+    draft:     t("trade.status.draft"),
+    funded:    t("trade.status.funded"),
+    settled:   t("trade.status.settled"),
+    delivered: t("trade.status.delivered"),
+    cancelled: t("trade.status.cancelled"),
+  };
+  return keyMap[status.toLowerCase()] ?? status;
+}
 
 function TradesTableSkeleton() {
   return (
@@ -101,7 +119,7 @@ export default function TradesPage() {
         setTrades(response.items);
         setTotalPages(response.pagination.totalPages);
       } catch (err) {
-        let errorMessage = "Failed to load trades";
+        let errorMessage = t("common.somethingWentWrong");
         let status = 0;
 
         if (err instanceof ApiError) {
@@ -186,7 +204,7 @@ export default function TradesPage() {
       {/* Filter tabs */}
       <div className="mb-6" role="tablist" aria-label={t("trade.filter.all", { locale })}>
         <div className="flex items-center gap-2">
-          {FILTERS.map((filter) => {
+          {getFilters().map((filter) => {
             const isActive = activeFilter === filter.value;
 
             return (
@@ -294,7 +312,7 @@ export default function TradesPage() {
                       <div className="text-text-primary">{trade.amountCngn} cNGN</div>
                       <div>
                         <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
-                          {trade.status}
+                          {localizeTradeStatus(trade.status)}
                         </span>
                       </div>
                       <div className="text-text-secondary">{formatDate(trade.createdAt)}</div>
@@ -314,7 +332,7 @@ export default function TradesPage() {
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <span className="text-gold font-mono text-sm">{trade.tradeId.slice(0, 12)}…</span>
                       <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize flex-shrink-0 ${STATUS_STYLES[trade.status] ?? "text-text-muted"}`}>
-                        {trade.status}
+                        {localizeTradeStatus(trade.status)}
                       </span>
                     </div>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">

@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Star } from "lucide-react";
+import { t } from "@/lib/i18n";
 import type { TradeParty } from "@/types/trade";
 import { WalletAddressBadge } from "@/components/ui/WalletAddressBadge";
 import { t } from "@/lib/i18n";

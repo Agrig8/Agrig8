@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { FileText } from "lucide-react";
+import { t } from "@/lib/i18n";
 import type { TradeDetail } from "@/types/trade";
 import { t } from "@/lib/i18n";
 import { useLocale } from "@/hooks/useLocale";

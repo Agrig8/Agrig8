@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 import type { TradeDetail } from "@/types/trade";
 import { WalletAddressBadge } from "@/components/ui/WalletAddressBadge";
 import { t } from "@/lib/i18n";

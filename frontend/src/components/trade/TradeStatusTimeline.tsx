@@ -128,6 +128,13 @@ export function TradeStatusTimeline({
           const isLast = index === stages.length - 1;
           const isCurrent = stage.status === "current";
 
+          const statusLabel =
+            stage.status === "completed"
+              ? t("trade.stageStatus.completed")
+              : stage.status === "current"
+              ? t("trade.stageStatus.current")
+              : t("trade.stageStatus.pending");
+
           return (
             <li
               key={stage.id}

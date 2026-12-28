@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 import type { TransactionEvent, TransactionEventStatus } from "@/types/trade";
 import { TimelineEventItem } from "./TimelineEventItem";
 
@@ -36,7 +37,7 @@ export function TransactionTimeline({
           <path d="M8 5v3l2 1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
         <h2 className="text-sm font-semibold text-text-secondary tracking-wide uppercase">
-          Transaction Timeline
+          {t("trade.transactionTimeline")}
         </h2>
       </div>
 

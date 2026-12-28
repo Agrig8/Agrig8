@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/lib/api";
 import type { TradeNote } from "@/types/trade";
 import { t } from "@/lib/i18n";
@@ -74,7 +75,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           ? err.message
           : err instanceof Error
             ? err.message
-            : "Failed to load notes";
+            : t("trade.notesFailed");
       setLoadError(message);
       setLoadState("error");
     }
@@ -133,7 +134,7 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           ? err.message
           : err instanceof Error
             ? err.message
-            : "Failed to post note";
+            : t("trade.notesPostFailed");
       setSubmitError(message);
       setSubmitState("error");
 
@@ -259,25 +260,16 @@ export function TradeNotesPanel({ tradeId, token }: TradeNotesPanelProps) {
           data-testid="notes-list"
         >
           {notes.map((note) => (
-            <li
-              key={note.id}
-              className="rounded-md border border-border-default bg-bg-elevated px-4 py-3"
-              data-testid={`note-item-${note.id}`}
-            >
+            <li key={note.id} className="rounded-md border border-border-default bg-bg-elevated px-4 py-3">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-xs font-medium text-text-secondary font-mono">
+                <span className="text-xs font-semibold text-text-secondary font-mono">
                   {formatAuthor(note.authorAddress, note.authorName)}
                 </span>
-                <time
-                  dateTime={note.createdAt}
-                  className="text-xs text-text-muted whitespace-nowrap"
-                >
+                <span className="text-xs text-text-muted whitespace-nowrap">
                   {formatNoteDate(note.createdAt)}
-                </time>
+                </span>
               </div>
-              <p className="text-sm text-text-primary whitespace-pre-wrap break-words">
-                {note.body}
-              </p>
+              <p className="text-sm text-text-primary leading-relaxed">{note.body}</p>
             </li>
           ))}
         </ol>

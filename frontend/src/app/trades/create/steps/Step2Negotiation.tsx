@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { t } from "@/lib/i18n";
 import { useTrade } from "../TradeContext";
 import { validateStep2 } from "../validation";
 
@@ -56,15 +57,17 @@ export default function Step2Negotiation() {
     <div className="flex flex-col gap-6">
       {/* Loss ratio */}
       <fieldset className="flex flex-col gap-3 border-0 p-0">
-        <legend className="text-sm font-semibold text-text-secondary mb-1">Loss Ratio (Buyer / Seller)</legend>
-        
+        <legend className="text-sm font-semibold text-text-secondary mb-1">{t("trade.lossRatioLegend")}</legend>
+
         <div className="flex items-center justify-between mb-2">
           <span className="text-gold font-semibold text-sm">
             {data.buyerRatio}% / {data.sellerRatio}%
           </span>
         </div>
 
-        <label htmlFor="buyerRatio" className="sr-only">Adjust buyer loss ratio: currently {data.buyerRatio} percent, seller loss {data.sellerRatio} percent</label>
+        <label htmlFor="buyerRatio" className="sr-only">
+          Adjust buyer loss ratio: currently {data.buyerRatio} percent, seller loss {data.sellerRatio} percent
+        </label>
         <input
           id="buyerRatio"
           type="range"
@@ -74,7 +77,7 @@ export default function Step2Negotiation() {
           value={data.buyerRatio}
           aria-invalid={Boolean(errors.sum && touched.buyerRatio)}
           aria-describedby={errors.sum && touched.buyerRatio ? "loss-ratio-error" : undefined}
-          aria-label="Buyer loss ratio"
+          aria-label={t("trade.lossRatioLegend")}
           aria-valuenow={data.buyerRatio}
           aria-valuemin={0}
           aria-valuemax={100}
@@ -84,25 +87,25 @@ export default function Step2Negotiation() {
         />
 
         <div className="grid grid-cols-2 gap-3">
-          <div 
+          <div
             className="rounded-lg bg-bg-elevated border border-border-default px-4 py-3"
             role="status"
-            aria-label="Buyer loss amount"
+            aria-label={t("trade.buyerAbsorbs")}
             aria-live="polite"
           >
-            <p className="text-xs text-text-muted mb-1">Buyer absorbs</p>
+            <p className="text-xs text-text-muted mb-1">{t("trade.buyerAbsorbs")}</p>
             <p className="text-text-primary font-semibold">{data.buyerRatio}%</p>
             {totalValue > 0 && (
               <p className="text-xs text-text-secondary mt-1">{data.currency} {buyerLoss}</p>
             )}
           </div>
-          <div 
+          <div
             className="rounded-lg bg-bg-elevated border border-border-default px-4 py-3"
             role="status"
-            aria-label="Seller loss amount"
+            aria-label={t("trade.sellerAbsorbs")}
             aria-live="polite"
           >
-            <p className="text-xs text-text-muted mb-1">Seller absorbs</p>
+            <p className="text-xs text-text-muted mb-1">{t("trade.sellerAbsorbs")}</p>
             <p className="text-text-primary font-semibold">{data.sellerRatio}%</p>
             {totalValue > 0 && (
               <p className="text-xs text-text-secondary mt-1">{data.currency} {sellerLoss}</p>
@@ -110,7 +113,7 @@ export default function Step2Negotiation() {
           </div>
         </div>
         {errors.sum && touched.buyerRatio && (
-          <p role="alert" aria-live="polite" className="text-status-danger text-xs text-center">
+          <p id="loss-ratio-error" role="alert" aria-live="polite" className="text-status-danger text-xs text-center">
             <span className="mr-1" aria-hidden="true">⚠</span>{errors.sum}
           </p>
         )}
@@ -118,7 +121,7 @@ export default function Step2Negotiation() {
 
       {/* Delivery window */}
       <div className="flex flex-col gap-1">
-        <label htmlFor="deliveryDays" className="text-sm text-text-secondary">Delivery Window (days)</label>
+        <label htmlFor="deliveryDays" className="text-sm text-text-secondary">{t("trade.deliveryWindowLabel")}</label>
         <input
           id="deliveryDays"
           type="number"
@@ -145,11 +148,11 @@ export default function Step2Negotiation() {
 
       {/* Notes */}
       <div className="flex flex-col gap-1">
-        <label htmlFor="tradeNotes" className="text-sm text-text-secondary">Additional Terms / Notes</label>
+        <label htmlFor="tradeNotes" className="text-sm text-text-secondary">{t("trade.notesLabel")}</label>
         <textarea
           id="tradeNotes"
           rows={3}
-          placeholder="e.g. Goods must be bagged and sealed. Driver must present manifest."
+          placeholder={t("trade.notesPlaceholder")}
           value={data.notes}
           onChange={(e) => update({ notes: e.target.value })}
           className="bg-bg-input border border-border-default rounded-md px-4 py-3 text-text-primary text-sm resize-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
@@ -158,24 +161,23 @@ export default function Step2Negotiation() {
 
       {/* Info callout */}
       <div className="rounded-lg bg-emerald-muted border border-emerald/20 px-4 py-3 text-sm text-emerald" role="complementary">
-        Funds will be locked as cNGN via Stellar Path Payment from your NGN balance.
-        The 1% platform fee is deducted on settlement.
+        {t("trade.fundsLockCallout")}
       </div>
 
       <div className="flex gap-3">
         <button
           onClick={() => setStep(1)}
           className="flex-1 h-12 rounded-full border border-border-default text-text-secondary hover:border-border-hover transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
-          aria-label="Go back to Step 1: Trade Details"
+          aria-label={t("common.back")}
         >
-          Back
+          {t("common.back")}
         </button>
         <button
           onClick={handleReview}
           className="flex-1 h-12 rounded-full bg-gradient-gold-cta text-text-inverse font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
-          aria-label="Continue to Step 3: Review Trade"
+          aria-label={t("trade.reviewTrade")}
         >
-          Review Trade
+          {t("trade.reviewTrade")}
         </button>
       </div>
     </div>

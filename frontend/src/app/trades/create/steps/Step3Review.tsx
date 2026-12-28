@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StrKey } from "@stellar/stellar-sdk";
 import { signTransaction } from "@stellar/freighter-api";
+import { t } from "@/lib/i18n";
 import { useTrade } from "../TradeContext";
 import { useAuth } from "@/hooks/useAuth";
 import { api, apiConfig, ApiError } from "@/lib/api";
@@ -78,7 +79,7 @@ function SaveAsTemplate() {
             <polyline points="17 21 17 13 7 13 7 21" />
             <polyline points="7 3 7 8 15 8" />
           </svg>
-          Save as template
+          {t("trade.saveAsTemplate")}
         </button>
       </div>
     );
@@ -86,15 +87,15 @@ function SaveAsTemplate() {
 
   return (
     <div className="rounded-lg bg-bg-elevated border border-border-default px-4 py-3 flex flex-col gap-3">
-      <p className="text-sm text-text-secondary font-medium">Save this trade as a template</p>
+      <p className="text-sm text-text-secondary font-medium">{t("trade.saveAsTemplateTitle")}</p>
       {saved ? (
-        <p className="text-sm text-emerald font-medium">Template saved!</p>
+        <p className="text-sm text-emerald font-medium">{t("trade.templateSaved")}</p>
       ) : (
         <>
           <input
             type="text"
             data-testid="template-name-input"
-            placeholder="e.g. Maize 500kg trade"
+            placeholder={t("trade.templateNamePlaceholder")}
             value={templateName}
             onChange={(e) => setTemplateName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSave()}
@@ -107,14 +108,14 @@ function SaveAsTemplate() {
               disabled={saving || !templateName.trim()}
               className="flex-1 h-9 rounded-full bg-gradient-gold-cta text-text-inverse text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
             >
-              {saving ? "Saving..." : "Save"}
+              {saving ? t("trade.saving") : t("common.save")}
             </button>
             <button
               type="button"
               onClick={handleCancel}
               className="flex-1 h-9 rounded-full border border-border-default text-text-secondary text-sm hover:border-border-hover transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </>
@@ -166,7 +167,6 @@ export default function Step3Review() {
   };
 
   const handleSubmit = async () => {
-    // Action de-duplication window preventing double-submit (rapid triple-click yields single intent)
     const dedupKey = `create-trade:${data.sellerAddress}:${amountUsdc}:${buyerLossBps}`;
     const dedup = shouldDedup(dedupKey);
     if (dedup.dedup || submittingRef.current) return;
@@ -180,8 +180,6 @@ export default function Step3Review() {
       return;
     }
 
-    // Validate against the shared domain schema — same rules the backend
-    // enforces — so we never fire a request the server will reject with a 400.
     const payload = {
       sellerAddress: data.sellerAddress.trim(),
       amountUsdc,
@@ -199,7 +197,6 @@ export default function Step3Review() {
     const idempotencyKey = generateIdempotencyKey();
     registerAction(dedupKey, correlationId, idempotencyKey);
 
-    // Offline queue: queue idempotent action locally while offline (draft trades survive refresh)
     if (isOffline) {
       enqueue({
         type: "create-trade",
@@ -209,15 +206,13 @@ export default function Step3Review() {
         idempotencyKey,
         correlationId,
       });
-      // Pending-state UX showing what will send
       addToastWithCorrelation({
         type: "info",
-        title: "Queued offline",
-        message: `Draft trade (${data.commodity} ${amountUsdc} cNGN) will send when reconnected.`,
+        title: t("trade.offlineQueuedTitle"),
+        message: t("trade.offlineQueuedMessage", { commodity: data.commodity, amount: amountUsdc }),
         correlationId,
         duration: 6000,
       });
-      // Keep draft in localStorage (TradeContext) — survives refresh/restart via TradeContext persistence
       setError(null);
       return;
     }
@@ -225,8 +220,13 @@ export default function Step3Review() {
     submittingRef.current = true;
     setLoading(true);
     setError(null);
-    // Unified toast contract: pending w/ correlation ID
-    addToastWithCorrelation({ type: "info", title: "In progress", message: "Locking funds…", correlationId, duration: 0 });
+    addToastWithCorrelation({
+      type: "info",
+      title: t("trade.submitting"),
+      message: t("trade.submittingMessage"),
+      correlationId,
+      duration: 0,
+    });
 
     try {
       const createResponse = await api.trades.create(token, payload, { idempotencyKey, correlationId });
@@ -262,18 +262,21 @@ export default function Step3Review() {
       }
 
       setTxHash(submitResult.result?.hash || createResponse.tradeId);
-      updateToast(correlationId, { type: "success", title: "Success", message: "Trade created — funds locked.", duration: 5000 });
-      // Clear draft on success
+      updateToast(correlationId, {
+        type: "success",
+        title: "Success",
+        message: t("trade.submitSuccess"),
+        duration: 5000,
+      });
       try { localStorage.removeItem("amana:draft-trade"); } catch {}
     } catch (err) {
-      let errorMessage = "Transaction failed. Please try again.";
+      let errorMessage = t("trade.submitError");
       if (err instanceof ApiError) {
         errorMessage = err.message;
       } else if (err instanceof Error) {
         errorMessage = err.message;
       }
       setError(errorMessage);
-      // Snapshot-based rollback for store/state is not needed here (no optimistic patch yet), but ensure toast reflects error with correlation
       updateToast(correlationId, { type: "error", title: "Error", message: errorMessage, duration: 6000 });
     } finally {
       submittingRef.current = false;
@@ -290,28 +293,28 @@ export default function Step3Review() {
           </svg>
         </div>
         <div>
-          <p className="text-text-primary font-semibold text-lg">Trade Created</p>
-          <p className="text-text-secondary text-sm mt-1">Funds locked in escrow vault</p>
+          <p className="text-text-primary font-semibold text-lg">{t("trade.successTitle")}</p>
+          <p className="text-text-secondary text-sm mt-1">{t("trade.successSubtitle")}</p>
         </div>
         <div className="w-full rounded-lg bg-bg-elevated border border-border-default px-4 py-3 text-left">
-          <p className="text-xs text-text-muted mb-1">Trade ID</p>
+          <p className="text-xs text-text-muted mb-1">{t("trade.labelTradeId")}</p>
           <p className="text-emerald font-mono text-sm break-all">{tradeId}</p>
         </div>
         <div className="w-full rounded-lg bg-bg-elevated border border-border-default px-4 py-3 text-left">
-          <p className="text-xs text-text-muted mb-1">Transaction Hash</p>
+          <p className="text-xs text-text-muted mb-1">{t("trade.labelTxHash")}</p>
           <p className="text-emerald font-mono text-sm break-all">{txHash}</p>
         </div>
         <button
           onClick={() => router.push(`/trades/${tradeId}`)}
           className="h-12 w-full flex items-center justify-center rounded-full bg-gradient-gold-cta text-text-inverse font-semibold"
         >
-          View Trade Details
+          {t("trade.viewTradeDetails")}
         </button>
         <Link
           href="/trades"
           className="text-sm text-text-secondary hover:text-text-primary"
         >
-          View All Trades
+          {t("trade.viewAllTrades")}
         </Link>
       </div>
     );
@@ -326,11 +329,11 @@ export default function Step3Review() {
           </svg>
         </div>
         <div>
-          <p className="text-text-primary font-semibold text-lg">Authentication Required</p>
+          <p className="text-text-primary font-semibold text-lg">{t("trade.authRequiredTitle")}</p>
           <p className="text-text-secondary text-sm mt-1">
             {isWalletConnected
-              ? "Sign in with your wallet to create trades."
-              : "Connect your Freighter wallet to create trades."}
+              ? t("trade.authRequiredSignIn")
+              : t("trade.authRequiredWallet")}
           </p>
         </div>
         <button
@@ -338,13 +341,13 @@ export default function Step3Review() {
           disabled={loading}
           className="h-12 w-full flex items-center justify-center rounded-full bg-gradient-gold-cta text-text-inverse font-semibold disabled:opacity-50"
         >
-          {isWalletConnected ? "Sign In" : "Connect Wallet"}
+          {isWalletConnected ? t("trade.signIn") : t("trade.connectWallet")}
         </button>
         <button
           onClick={() => setStep(2)}
           className="text-sm text-text-secondary hover:text-text-primary"
         >
-          Go Back
+          {t("common.back")}
         </button>
       </div>
     );
@@ -353,15 +356,18 @@ export default function Step3Review() {
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-lg bg-bg-elevated border border-border-default px-4 divide-y divide-border-default">
-        <ReviewRow label="Commodity" value={data.commodity} />
-        <ReviewRow label="Quantity" value={`${data.quantity} ${data.unit}`} />
-        <ReviewRow label="Price per unit" value={`${data.currency} ${data.pricePerUnit}`} />
-        <ReviewRow label="Total Value" value={`${data.currency} ${total}`} />
+        <ReviewRow label={t("trade.labelCommodity")} value={data.commodity} />
+        <ReviewRow label={t("trade.labelQuantity")} value={`${data.quantity} ${data.unit}`} />
+        <ReviewRow label={t("trade.labelPricePerUnit")} value={`${data.currency} ${data.pricePerUnit}`} />
+        <ReviewRow label={t("trade.labelTotalValue")} value={`${data.currency} ${total}`} />
         <ReviewRow label="USDC Amount" value={`${amountUsdc} cNGN`} />
-        <ReviewRow label="Seller Address" value={data.sellerAddress} />
-        <ReviewRow label="Loss Ratio" value={`Buyer ${data.buyerRatio}% / Seller ${data.sellerRatio}%`} />
-        <ReviewRow label="Delivery Window" value={`${data.deliveryDays} days`} />
-        {data.notes && <ReviewRow label="Notes" value={data.notes} />}
+        <ReviewRow label={t("trade.sellerAddress")} value={data.sellerAddress} />
+        <ReviewRow
+          label={t("trade.lossRatioLegend")}
+          value={`${t("trade.labelBuyerLossRatio")} ${data.buyerRatio}% / ${t("trade.labelSellerLossRatio")} ${data.sellerRatio}%`}
+        />
+        <ReviewRow label={t("trade.labelDeliveryWindow")} value={`${data.deliveryDays} days`} />
+        {data.notes && <ReviewRow label={t("trade.labelNotes")} value={data.notes} />}
       </div>
 
       <SaveAsTemplate />
@@ -396,9 +402,9 @@ export default function Step3Review() {
           disabled={loading}
           onClick={() => setStep(2)}
           className="flex-1 h-12 rounded-full border border-border-default text-text-secondary hover:border-border-hover transition-colors disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold"
-          aria-label="Go back to Step 2: Negotiation Terms"
+          aria-label={t("common.back")}
         >
-          Back
+          {t("common.back")}
         </button>
         <button
           disabled={loading || !isFormValid}
@@ -412,7 +418,7 @@ export default function Step3Review() {
                 <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
                 <path d="M12 2a10 10 0 0 1 10 10" />
               </svg>
-              Creating Trade...
+              {t("common.loading")}
             </>
           ) : (
             "Lock Funds & Create Trade"

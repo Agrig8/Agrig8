@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { t } from "@/lib/i18n";
 import type { TransactionEvent, TransactionEventStatus } from "@/types/trade";
 import { t } from "@/lib/i18n";
 import { useLocale } from "@/hooks/useLocale";

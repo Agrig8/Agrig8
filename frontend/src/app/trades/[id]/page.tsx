@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { signTransaction } from "@stellar/freighter-api";
+import { t } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useTradeDetail } from "@/hooks/useTradeDetail";
 import { useWallet } from "@/hooks/useWallet";
@@ -89,18 +90,18 @@ function buildSummaryItems(
   role: UserRole,
 ): TxSummaryItem[] {
   const items: TxSummaryItem[] = [
-    { label: "Action", value: actionLabel },
-    { label: "Trade ID", value: trade.tradeId },
-    { label: "Amount", value: `${trade.amountCngn} cNGN` },
+    { label: t("trade.labelActions"), value: actionLabel },
+    { label: t("trade.labelTradeId"), value: trade.tradeId },
+    { label: t("trade.labelAmount"),  value: `${trade.amountCngn} cNGN` },
   ];
 
   if (role === "buyer") {
-    items.push({ label: "Seller", value: trade.sellerAddress });
+    items.push({ label: t("trade.labelSeller"), value: trade.sellerAddress });
   } else if (role === "seller") {
-    items.push({ label: "Buyer", value: trade.buyerAddress });
+    items.push({ label: t("trade.labelBuyer"), value: trade.buyerAddress });
   }
 
-  items.push({ label: "Current status", value: trade.status });
+  items.push({ label: t("trade.colStatus"), value: trade.status });
 
   return items;
 }
@@ -182,7 +183,7 @@ export default function TradeDetailPage() {
         throw new Error((result.error as { message?: string }).message ?? "Signing failed");
       }
 
-      setActionSuccess(`${label} signed successfully. Submit the transaction to Stellar to finalize.`);
+      setActionSuccess(t("trade.signedSuccess", { label }));
       void refetch();
     } catch (err) {
       const message =

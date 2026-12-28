@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { t } from "@/lib/i18n";
 import { validateStep1 } from "../validation";
 import type { TradeData } from "../TradeContext";
 import { Button } from "@/components/ui/Button";
@@ -52,7 +53,7 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
   function handleFile(file: File) {
     setFileError(null);
     if (!file.name.endsWith(".csv")) {
-      setFileError("Please upload a .csv file.");
+      setFileError(t("trade.csvInvalidFile"));
       return;
     }
     const reader = new FileReader();
@@ -60,7 +61,7 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
       const text = e.target?.result as string;
       const result = parseCsv(text);
       if (result.length === 0) {
-        setFileError("CSV has no data rows. Make sure the file has a header and at least one data row.");
+        setFileError(t("trade.csvNoData"));
         return;
       }
       setRows(result);
@@ -87,7 +88,7 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
       {!parsed ? (
         <>
           <p className="text-sm text-text-secondary">
-            Upload a CSV with columns:{" "}
+            {t("trade.csvUploadHint")}{" "}
             <code className="text-xs bg-bg-elevated px-1 rounded">
               {CSV_HEADERS.join(", ")}
             </code>
@@ -99,7 +100,7 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
             onClick={() => inputRef.current?.click()}
             className="border-2 border-dashed border-border-default rounded-lg p-8 text-center cursor-pointer hover:border-gold transition-colors"
           >
-            <p className="text-text-secondary text-sm">Drag &amp; drop a CSV file here, or click to browse</p>
+            <p className="text-text-secondary text-sm">{t("trade.csvDropLabel")}</p>
             <input
               ref={inputRef}
               type="file"
@@ -112,15 +113,23 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
           {fileError && <p className="text-status-danger text-sm">{fileError}</p>}
 
           <Button variant="secondary" onClick={onCancel}>
-            Cancel
+            {t("common.cancel")}
           </Button>
         </>
       ) : (
         <>
           <div className="flex items-center gap-4 text-sm">
-            <span className="text-status-success font-medium">{validRows.length} valid row{validRows.length !== 1 ? "s" : ""}</span>
+            <span className="text-status-success font-medium">
+              {validRows.length !== 1
+                ? t("trade.csvValidRowsPlural", { count: String(validRows.length) })
+                : t("trade.csvValidRows", { count: String(validRows.length) })}
+            </span>
             {invalidRows.length > 0 && (
-              <span className="text-status-error font-medium">{invalidRows.length} invalid row{invalidRows.length !== 1 ? "s" : ""} (will be skipped)</span>
+              <span className="text-status-error font-medium">
+                {invalidRows.length !== 1
+                  ? t("trade.csvInvalidRowsPlural", { count: String(invalidRows.length) })
+                  : t("trade.csvInvalidRows", { count: String(invalidRows.length) })}
+              </span>
             )}
           </div>
 
@@ -128,13 +137,13 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
             <table className="w-full text-xs">
               <thead className="bg-bg-elevated sticky top-0">
                 <tr>
-                  <th className="px-2 py-1 text-left text-text-secondary">Row</th>
-                  <th className="px-2 py-1 text-left text-text-secondary">Commodity</th>
-                  <th className="px-2 py-1 text-left text-text-secondary">Qty</th>
-                  <th className="px-2 py-1 text-left text-text-secondary">Unit</th>
-                  <th className="px-2 py-1 text-left text-text-secondary">Price</th>
-                  <th className="px-2 py-1 text-left text-text-secondary">Seller</th>
-                  <th className="px-2 py-1 text-left text-text-secondary">Status</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColRow")}</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColCommodity")}</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColQty")}</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColUnit")}</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColPrice")}</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColSeller")}</th>
+                  <th className="px-2 py-1 text-left text-text-secondary">{t("trade.csvColStatus")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -167,13 +176,15 @@ export default function StepCsvImport({ onImport, onCancel }: Props) {
               onClick={handleSubmit}
               disabled={validRows.length === 0}
             >
-              Submit {validRows.length} valid trade{validRows.length !== 1 ? "s" : ""}
+              {validRows.length !== 1
+                ? t("trade.csvSubmitPlural", { count: String(validRows.length) })
+                : t("trade.csvSubmit", { count: String(validRows.length) })}
             </Button>
             <Button variant="secondary" onClick={() => { setRows([]); setParsed(false); setFileError(null); }}>
-              Re-upload
+              {t("trade.csvReupload")}
             </Button>
             <Button variant="secondary" onClick={onCancel}>
-              Cancel
+              {t("common.cancel")}
             </Button>
           </div>
         </>

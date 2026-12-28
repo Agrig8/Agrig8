@@ -35,14 +35,26 @@ const messages = {
     timeoutCta: "Try again",
   },
   trade: {
+    // ── Wizard ─────────────────────────────────────────────────────────────
     createTitle: "Create trade",
+    createSubtitle: "Lock farm commodity value inside cNGN escrow through NGN Path Payment",
+    bulkCsvImport: "Bulk CSV import",
+    skipToForm: "Jump to form content",
+    stepDetails: "Details",
+    stepNegotiation: "Negotiation",
+    stepReview: "Review",
+    stepN: "Step {n} of {total}",
+
+    // ── Step 1 ──────────────────────────────────────────────────────────────
     commodity: "Commodity",
+    selectCommodity: "Choose commodity",
     quantity: "Quantity",
     unit: "Unit",
     pricePerUnit: "Price per unit ({currency})",
     currency: "Currency",
     estimatedTotal: "Total estimate",
     sellerAddress: "Seller Stellar address",
+    buyerAddress: "Buyer Stellar address",
     continueToNegotiation: "Continue to negotiation",
 
     // ── Status labels ───────────────────────────────────────────────────────

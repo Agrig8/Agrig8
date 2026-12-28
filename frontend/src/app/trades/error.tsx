@@ -54,7 +54,7 @@ export default function TradesError({ error, reset }: TradesErrorProps) {
       errorMessage={
         process.env.NODE_ENV !== "production" ? error.message : undefined
       }
-      backLabel="Back to trades"
+      backLabel={t("trade.backToTradesLink")}
       backHref="/trades"
     />
   );

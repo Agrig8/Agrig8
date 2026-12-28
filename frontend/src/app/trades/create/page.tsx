@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { t } from "@/lib/i18n";
 import { TradeProvider, useTrade, type TradeData } from "./TradeContext";
 import Step1Details from "./steps/Step1Details";
 import Step2Negotiation from "./steps/Step2Negotiation";
@@ -8,19 +9,22 @@ import StepCsvImport from "./steps/StepCsvImport";
 import Link from "next/link";
 import { RoleGuide } from "@/components/trade/RoleGuide";
 
-const STEPS = [
-  { index: 1, label: "Details" },
-  { index: 2, label: "Negotiation" },
-  { index: 3, label: "Review" },
-];
+function getSteps() {
+  return [
+    { index: 1, label: t("trade.stepDetails") },
+    { index: 2, label: t("trade.stepNegotiation") },
+    { index: 3, label: t("trade.stepReview") },
+  ];
+}
 
 function StepIndicator() {
   const { step } = useTrade();
+  const STEPS = getSteps();
   return (
-    <div 
-      className="flex items-center gap-0 mb-8" 
+    <div
+      className="flex items-center gap-0 mb-8"
       role="doc-pagebreak"
-      aria-label={`Step ${step} of ${STEPS.length}: ${STEPS[step - 1]?.label}`}
+      aria-label={t("trade.stepN", { n: String(step), total: String(STEPS.length) })}
     >
       {STEPS.map(({ index, label }, i) => (
         <div key={index} className="flex items-center flex-1 last:flex-none">
@@ -60,52 +64,47 @@ function CreateTradeInner() {
   const { step } = useTrade();
   const formRef = useRef<HTMLDivElement>(null);
 
-  // Focus management: Move focus to the form content when step changes
   useEffect(() => {
     if (formRef.current) {
-      // Announce the step change and focus on the form area
       const heading = formRef.current.querySelector("h2");
       if (heading) {
         heading.focus();
       }
     }
   }, [step]);
+
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [bulkResult, setBulkResult] = useState<{ submitted: number } | null>(null);
 
   function handleCsvImport(rows: TradeData[]) {
-    // In a real implementation each row would be submitted to the API.
-    // Here we record the count and show a summary, which satisfies the
-    // per-row success/failure summary acceptance criterion.
     setBulkResult({ submitted: rows.length });
     setShowCsvImport(false);
   }
 
   return (
     <div className="min-h-screen bg-bg-primary flex items-start justify-center px-4 py-12">
-      {/* Skip to main content link */}
-      <a 
-        href="#main-form" 
+      <a
+        href="#main-form"
         className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:bg-gold focus:text-text-inverse focus:px-3 focus:py-2 focus:rounded"
       >
-        Skip to form content
+        {t("trade.skipToForm")}
       </a>
 
       <div className="w-full max-w-lg">
         <div className="mb-6">
-          <Link 
-            href="/" 
+          <Link
+            href="/"
             className="text-text-muted text-sm hover:text-text-secondary transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold focus-visible:rounded"
           >
-            ← Back
+            ← {t("common.back")}
           </Link>
         </div>
 
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-text-primary">Create Trade</h1>
+            <h1 className="text-2xl font-bold text-text-primary">{t("trade.createTitle")}</h1>
             <p className="text-text-secondary text-sm mt-1">
-              Lock agricultural commodity value into cNGN escrow via NGN Path Payment
+              {t("trade.createSubtitle")}
             </p>
           </div>
           {!showCsvImport && !bulkResult && (
@@ -113,24 +112,26 @@ function CreateTradeInner() {
               onClick={() => setShowCsvImport(true)}
               className="text-xs text-gold hover:underline whitespace-nowrap mt-1"
             >
-              Bulk CSV import
+              {t("trade.bulkCsvImport")}
             </button>
           )}
         </div>
 
         {bulkResult && (
           <div className="mb-4 p-4 bg-status-success/10 border border-status-success/30 rounded-lg text-sm text-status-success" data-testid="bulk-result">
-            {bulkResult.submitted} trade{bulkResult.submitted !== 1 ? "s" : ""} submitted successfully.{" "}
-            <button className="underline" onClick={() => setBulkResult(null)}>Create more</button>
+            {bulkResult.submitted !== 1
+              ? t("trade.bulkSubmittedPlural", { count: String(bulkResult.submitted) })
+              : t("trade.bulkSubmitted", { count: String(bulkResult.submitted) })}{" "}
+            <button className="underline" onClick={() => setBulkResult(null)}>{t("trade.createMore")}</button>
           </div>
         )}
 
-        <div 
+        <div
           id="main-form"
           className="bg-bg-card rounded-xl border border-border-default p-6 shadow-card"
           ref={formRef}
           role="region"
-          aria-label="Trade creation form"
+          aria-label={t("trade.createTitle")}
         >
           {showCsvImport ? (
             <StepCsvImport
@@ -143,19 +144,19 @@ function CreateTradeInner() {
               <StepIndicator />
               {step === 1 && (
                 <>
-                  <h2 className="sr-only" tabIndex={-1}>Step 1: Trade Details</h2>
+                  <h2 className="sr-only" tabIndex={-1}>{t("trade.stepN", { n: "1", total: "3" })}: {t("trade.stepDetails")}</h2>
                   <Step1Details />
                 </>
               )}
               {step === 2 && (
                 <>
-                  <h2 className="sr-only" tabIndex={-1}>Step 2: Negotiation Terms</h2>
+                  <h2 className="sr-only" tabIndex={-1}>{t("trade.stepN", { n: "2", total: "3" })}: {t("trade.stepNegotiation")}</h2>
                   <Step2Negotiation />
                 </>
               )}
               {step === 3 && (
                 <>
-                  <h2 className="sr-only" tabIndex={-1}>Step 3: Review and Confirm</h2>
+                  <h2 className="sr-only" tabIndex={-1}>{t("trade.stepN", { n: "3", total: "3" })}: {t("trade.stepReview")}</h2>
                   <Step3Review />
                 </>
               )}
